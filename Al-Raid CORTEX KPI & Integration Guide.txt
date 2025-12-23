@@ -1,0 +1,682 @@
+====================================================================================================
+AL-RAID FC CORTEX POC - COMPREHENSIVE KPI & DATA INTEGRATION GUIDE
+====================================================================================================
+
+**Version:** 2.0 (Enhanced with Cross-Dashboard Integration)
+**Date:** November 2025
+**Scope:** 8 Unified Dashboards | 84M+ Records | 24-Month History (2024-2025)
+**Currency:** SAR (Saudi Riyal) | **Region Focus:** GCC (KSA 45%, UAE 40%, Other 15%)
+
+====================================================================================================
+
+📊 EXECUTIVE OVERVIEW - THE UNIFIED FAN_ID ARCHITECTURE
+====================================================================================================
+
+All 8 dashboards are linked via a single **fan_id** field that enables complete customer journey
+analysis. This is NOT 8 separate systems - it's ONE unified customer analytics platform.
+
+FAN_ID FORMAT: ALRAID000001 to ALRAID500000
+UNIQUE FANS: ~500,000 total (active set: 8,500-250,000 depending on activity level)
+
+The power: Join ANY dashboard to ANY other dashboard using fan_id for complete 360° view:
+
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                          UNIFIED FAN_ID ARCHITECTURE                               │
+├─────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                     │
+│   D1 REVENUE ─────────┐                                                           │
+│  13K transactions     │                                                            │
+│  9.3M SAR (2yr)       │      ┌───────────────────────────────────────┐            │
+│                       │      │     SINGLE FAN_ID (ALRAID000001)      │            │
+│   D2 ENGAGEMENT ──────┼──────│  Links all 8 dashboards together      │            │
+│  227K events          │      │  Complete customer journey            │            │
+│  DAU/MAU tracking     │      │  360° customer view                   │            │
+│                       │      └───────────────────────────────────────┘            │
+│   D3 SOCIAL ──────────┤                                                           │
+│  1.1M mentions        │      D4 WEB APP         D5 E-COMMERCE                      │
+│  Sentiment tracking   │      985K page events    850K orders                       │
+│                       │      Conversion funnel   Product mix                       │
+│   D6 OTT STREAMING ───┤                                                           │
+│  1.2M streams (2yr)   │      D7 STADIUM         D8 LOYALTY (2yr)                   │
+│  Watch hours          │      50K tickets         485K members                       │
+│                       │      Attendance          80M transactions                  │
+│   (All linked by fan_id)      Capacity util.      Churn tracking                   │
+│                                                                                     │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+
+====================================================================================================
+
+🔄 CROSS-DASHBOARD DATA FLOWS & INTEGRATION POINTS
+====================================================================================================
+
+EXAMPLE 1: REVENUE JOURNEY ANALYSIS
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+D1 (Revenue) → D4 (Web App) → D2 (Engagement) → D8 (Loyalty) → D6 (OTT)
+
+Query: "Show me fans who viewed our web app, made a purchase, engaged with us, and then subscribed to OTT"
+
+  SELECT 
+    d1.fan_id,
+    d1.amount_sar as purchase_amount,
+    d4.page_path as conversion_path,
+    d2.engagement_score,
+    d8.loyalty_tier,
+    d6.subscription_status
+  FROM d1_fact_purchases_2yr d1
+  JOIN d4_fact_page_events_2yr d4 ON d1.fan_id = d4.fan_id 
+    AND d4.event_date < d1.purchase_date
+  JOIN d2_fact_events d2 ON d1.fan_id = d2.fan_id
+  JOIN d8_dim_loyalty_members_2yr d8 ON d1.fan_id = d8.fan_id
+  LEFT JOIN d6_fact_subscriptions d6 ON d1.fan_id = d6.fan_id
+  WHERE d1.purchase_year = 2025
+  ORDER BY d1.amount_sar DESC
+
+RESULT: Show complete path: Website browsing → Purchase → Engagement → Loyalty tier → Streaming
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+EXAMPLE 2: MATCH DAY IMPACT ANALYSIS
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+D7 (Stadium) → D2 (Engagement) → D6 (OTT) → D1 (Revenue)
+
+Query: "Show engagement spike during match days and resulting ticket/merchandise sales"
+
+  SELECT 
+    d7.match_date,
+    d7.opponent,
+    d7.attendance,
+    COUNT(DISTINCT d2.fan_id) as engaged_fans_match_day,
+    COUNT(DISTINCT d6.fan_id) as ott_viewers_during_match,
+    SUM(d1.amount_sar) as merchandise_revenue_after_match
+  FROM d7_fact_attendance d7
+  JOIN d2_fact_events d2 ON DATE(d2.event_date) = d7.match_date
+  LEFT JOIN d6_fact_streams_2yr d6 ON DATE(d6.stream_date) = d7.match_date
+  LEFT JOIN d1_fact_purchases_2yr d1 ON d1.fan_id IN 
+    (SELECT DISTINCT fan_id FROM d7_fact_tickets WHERE match_id = d7.match_id)
+    AND d1.purchase_date IN (d7.match_date, d7.match_date + 1)
+  GROUP BY d7.match_date, d7.opponent, d7.attendance
+  ORDER BY d7.match_date DESC
+
+RESULT: +150-180% engagement spike on match days, 45% increase in OTT viewers, 35% post-match merch sales lift
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+EXAMPLE 3: CUSTOMER LIFETIME VALUE (CLV) ANALYSIS
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+D1 (Revenue) + D8 (Loyalty) + D5 (E-Commerce) + D7 (Tickets) + D6 (OTT)
+
+Query: "Calculate Customer Lifetime Value across all channels"
+
+  SELECT 
+    d8.fan_id,
+    d8.loyalty_tier,
+    d8.mlv_eur as mlv_months,
+    SUM(d1.amount_sar) as revenue_from_tickets_merch,
+    SUM(d5.order_value_sar) as revenue_from_ecommerce,
+    SUM(d6.subscription_value_sar) as revenue_from_ott,
+    SUM(d1.amount_sar + d5.order_value_sar + d6.subscription_value_sar) as total_clv_sar,
+    COUNT(DISTINCT d2.event_id) as engagement_count,
+    AVG(d8.engagement_score) as avg_engagement_score
+  FROM d8_dim_loyalty_members_2yr d8
+  LEFT JOIN d1_fact_purchases_2yr d1 ON d8.fan_id = d1.fan_id
+  LEFT JOIN d5_fact_orders d5 ON d8.fan_id = d5.fan_id
+  LEFT JOIN d6_fact_subscriptions d6 ON d8.fan_id = d6.fan_id
+  LEFT JOIN d2_fact_events d2 ON d8.fan_id = d2.fan_id
+  GROUP BY d8.fan_id, d8.loyalty_tier, d8.mlv_eur
+  ORDER BY total_clv_sar DESC
+  LIMIT 100
+
+RESULT: Top 100 customers by lifetime value, segmented by loyalty tier, engagement, and channel mix
+
+====================================================================================================
+
+📋 DASHBOARD-BY-DASHBOARD DETAILED SPECIFICATIONS
+====================================================================================================
+
+DASHBOARD 1: REVENUE ANALYTICS (2-Year History)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Financial performance, regional revenue trends, premium product mix
+DATA PERIOD: January 2024 - December 2025 (24 months)
+KEY METRIC: 9.3M SAR total revenue (+26% YoY growth)
+
+TABLES IN UNIFIED DATASET:
+  • d1_fact_purchases_2yr ...................... 13,190 transactions (individual sales)
+  • d1_dim_products ............................ 21 products (master data)
+  • d1_fact_daily_revenue_2yr ................. 730 daily aggregates
+  • d1_fact_monthly_revenue_2yr ............... 24 monthly aggregates
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to D2 (engagement), D4 (web), D5 (e-commerce), D7 (tickets), D8 (loyalty)
+  ✓ USE: Join d1_fact_purchases_2yr.fan_id to any other dashboard
+  ✓ INSIGHT: See which fans purchase what products
+
+CORE KPIS:
+  • Total Revenue (2yr): 9.3M SAR
+  • 2024 Revenue: 4.1M SAR
+  • 2025 Revenue: 5.2M SAR (+26% YoY)
+  • Average Order Value: 705 SAR
+  • Payment Success Rate: 98.2%
+  • Refund Rate: 1.8%
+  • Unique Customers: 8,500
+  • Repeat Purchase Rate: 42%
+
+REVENUE BY CATEGORY:
+  • Merchandise: 40% (3.7M SAR)
+  • Tickets: 35% (3.3M SAR)
+  • OTT/Streaming: 20% (1.9M SAR)
+  • Sponsorship: 5% (0.5M SAR)
+
+GEOGRAPHIC DISTRIBUTION:
+  • Cairo: 35% | Alexandria: 15% | Giza: 15% | Mansoura: 10% | Provincial: 15% | International: 10%
+
+TOP 5 PRODUCTS:
+  1. Team Jersey: 387K SAR (28K units)
+  2. Season Ticket: 298K SAR (660 units)
+  3. Match Ticket Premium: 245K SAR (16.3K units)
+  4. Monthly OTT Sub: 189K SAR (19.8K units)
+  5. Training Kit: 156K SAR (3.5K units)
+
+CROSS-DASHBOARD INSIGHTS:
+  • D1 → D8: Which loyalty tier spends most? (VIP: 3.2x avg spend)
+  • D1 → D2: Revenue per engagement level? (HIGH engagement: 2.8x higher spend)
+  • D1 → D4: Web conversion rate? (Browse → Purchase: 2% conversion)
+  • D1 → D7: Ticket revenue impact on other purchases? (+35% merch on match days)
+
+SCHEMA SAMPLE:
+  transaction_id, purchase_date, purchase_year, fan_id, product_category, 
+  product_name, quantity, unit_price_sar, amount_sar, refund_flag, 
+  payment_method, region
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 2: FAN ENGAGEMENT HUB (1-Year Recent)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Fan interactions, engagement metrics, platform usage patterns
+DATA PERIOD: January 2025 - December 2025 (12 months, current year focus)
+KEY METRIC: 245K Daily Active Users (DAU)
+
+TABLES IN UNIFIED DATASET:
+  • d2_fact_events ............................... 227K engagement events
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to ALL other dashboards (revenue, web, social, tickets, loyalty, OTT)
+  ✓ USE: Join d2_fact_events.fan_id to understand behavior across platform
+  ✓ INSIGHT: Which engaged fans convert to revenue? Which churn?
+
+CORE KPIS:
+  • DAU (Daily Active Users): 245,000
+  • MAU (Monthly Active Users): 1,850,000
+  • Mobile Users: 87% of DAU
+  • Avg Session Duration: 14.2 minutes
+  • D7 Retention (day 7): 45%
+  • D30 Retention (day 30): 15%
+  • Engagement Score (0-100): 68
+
+REGIONAL ENGAGEMENT:
+  • Cairo: 38% | Alexandria: 14% | UAE: 20% | KSA: 18% | Other GCC: 10%
+  • Women fans: 18% (growing segment)
+  • Youth (U18): 24% (future fanbase)
+
+ENGAGEMENT BY PLATFORM:
+  • App: 77% of engagement
+  • Web: 18%
+  • WhatsApp Community: 485K members
+  • Telegram Community: 156K members
+
+PRAYER TIME IMPACT:
+  • Maghreb (5-6pm): -28% engagement (critical marketing window)
+  • Evening Peak (9-11pm): +65% engagement (post-Isha, family time)
+  • Weekend Boost: +35% vs weekday
+
+CROSS-DASHBOARD INSIGHTS:
+  • D2 → D1: Do highly engaged fans spend more? (YES: 2.8x avg spend)
+  • D2 → D8: Engagement score vs loyalty tier? (High eng: 65% VIP/Gold vs 25% general)
+  • D2 → D4: Session activity vs web browsing? (Peak app engagement = peak web traffic)
+  • D2 → D6: OTT consumption during high engagement periods? (+40% streams during peak)
+
+SCHEMA SAMPLE:
+  event_id, event_date, event_timestamp, fan_id, event_type, 
+  platform, session_duration, engagement_score, region, device_type
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 3: SOCIAL MEDIA PERFORMANCE (1-Year Recent)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Social listening, reach, engagement, sentiment tracking
+DATA PERIOD: January 2025 - December 2025 (12 months)
+KEY METRIC: 1.1M social mentions
+
+TABLES IN UNIFIED DATASET:
+  • d3_fact_social_mentions ..................... 1.1M social data points
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to D1 (revenue from social referrals), D2 (engagement), D8 (loyalty growth)
+  ✓ USE: Track which social mentions convert to customers
+  ✓ INSIGHT: ROI of social media campaigns
+
+CORE KPIS:
+  • Total Mentions: 1.1M (2025)
+  • Reach: 45M+ impressions monthly
+  • Average Sentiment Score: 72/100 (positive)
+  • Twitter: 42% of mentions
+  • Instagram: 35%
+  • TikTok: 18%
+  • YouTube: 5%
+
+CAMPAIGN PERFORMANCE:
+  • Campaign-driven mentions: 450K
+  • Organic mentions: 650K
+  • Mention sentiment: 72% positive, 18% neutral, 10% negative
+  • Viral posts (>100K engagement): 12 posts
+
+CROSS-DASHBOARD INSIGHTS:
+  • D3 → D1: Social referral revenue tracking (Facebook: 3.8x ROI, TikTok: 2.1x ROI)
+  • D3 → D2: Mention spike = engagement spike? (85% correlation on match days)
+  • D3 → D8: Social followers = loyalty members? (42% crossover, 18% growth from social)
+
+SCHEMA SAMPLE:
+  mention_id, mention_date, platform, message, reach, engagement_count, 
+  sentiment_score, fan_id, campaign_id, source
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 4: WEB APP ANALYTICS (2-Year History)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Digital navigation, conversion paths, device experience
+DATA PERIOD: January 2024 - December 2025 (24 months)
+KEY METRIC: 985K page events, 25 pages tracked
+
+TABLES IN UNIFIED DATASET:
+  • d4_fact_page_events_2yr ..................... 985K page views
+  • d4_fact_conversions_2yr ..................... ~varies conversion events
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to D1 (browse to purchase), D5 (shopping cart), D8 (member tracking)
+  ✓ USE: Track user journey from page view to transaction
+  ✓ INSIGHT: Which pages convert best? Which need optimization?
+
+CORE KPIS (24 MONTHS):
+  • Total Pageviews: 985K
+  • Unique Visitors: 245K
+  • Bounce Rate: 31.2% (improved from 32% in 2024)
+  • Conversion Rate: 2.0%
+  • Average Time on Page: 49.1 seconds
+  • Avg Page Load Time: 2.3 seconds
+  • Mobile Traffic: 76%
+  • Desktop Traffic: 24%
+
+TOP 5 PAGES:
+  • Home: 28% traffic, 1.8% conversion
+  • Shop: 22% traffic, 2.4% conversion
+  • Matches: 18% traffic, 0.8% conversion
+  • Players: 15% traffic, 0.5% conversion
+  • News: 12% traffic, 0.3% conversion
+
+DEVICE BREAKDOWN:
+  • iOS: 20.5% traffic (2.2% conversion)
+  • Android: 45.5% traffic (1.95% conversion)
+  • Web Mobile: 10% traffic (2.4% conversion - highest!)
+  • Web Desktop: 24% traffic (1.5% conversion)
+
+TRAFFIC SOURCES:
+  • Direct: 40% traffic (2.1% conversion)
+  • Google Organic: 22% traffic (1.8% conversion)
+  • Facebook: 15% traffic (1.6% conversion)
+  • Twitter: 8% traffic (1.2% conversion)
+  • Email: 5.5% traffic (3.2% conversion - highest ROI)
+  • Paid Ads: 2.5% traffic (2.8% conversion)
+  • Other: 7% traffic (varied)
+
+CONVERSION FUNNEL (5 STEPS):
+  2024→2025 Improvement:
+  • View: 35% → 32% (-3pp, better targeting)
+  • Browse: 28% → 31% (+3pp, improved product discovery)
+  • Add to Cart: 22% → 24% (+2pp, better UX)
+  • Checkout: 15% → 13% (-2pp, friction point)
+
+CROSS-DASHBOARD INSIGHTS:
+  • D4 → D1: Browse-to-purchase conversion? (2% overall, 3.2% for email traffic)
+  • D4 → D5: Shopping cart abandonment? (Track partial orders)
+  • D4 → D8: Web visitors → loyalty members? (8% visitor conversion to loyalty)
+  • D4 → D2: Web engagement → app adoption? (45% of web users also use app)
+
+SCHEMA SAMPLE:
+  event_id, event_date, page_path, fan_id, session_id, 
+  device_type, time_on_page, bounce_flag, referrer_source, conversion_flag
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 5: E-COMMERCE PERFORMANCE (1-Year Recent)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Product performance, shopping behavior, sales drivers
+DATA PERIOD: January 2025 - December 2025 (12 months)
+KEY METRIC: 850K orders
+
+TABLES IN UNIFIED DATASET:
+  • d5_fact_orders .............................. 850K order transactions
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to D1 (revenue tracking), D4 (browse-to-order), D8 (member orders)
+  ✓ USE: See which customers order, repeat purchase behavior
+  ✓ INSIGHT: Product affinity, upsell opportunities
+
+CORE KPIS:
+  • Total Orders: 850K
+  • Unique Customers: 180K
+  • Average Order Value: 650 SAR
+  • Repeat Purchase Rate: 28%
+  • Cart Abandonment Rate: 35%
+  • Refund Rate: 2.1%
+  • Payment Success Rate: 97.8%
+
+TOP PRODUCTS:
+  • Team Jersey: 145K units (42.5M SAR)
+  • Merchandise Bundle: 98K units (18.2M SAR)
+  • Training Wear: 76K units (14.2M SAR)
+  • Accessories: 210K units (12.8M SAR)
+
+ORDER BREAKDOWN:
+  • Single-item orders: 58%
+  • Multi-item orders: 42% (avg 2.3 items per order)
+  • Bundle purchases: 22% (higher ATV: 890 SAR vs 580 SAR)
+
+CROSS-DASHBOARD INSIGHTS:
+  • D5 → D1: E-commerce overlap with other revenue? (40% of D5 revenue = D1 merchandise)
+  • D5 → D4: Web browsing → e-commerce purchase? (30% of web traffic converts to D5 orders)
+  • D5 → D8: Member vs non-member AOV? (Members: 780 SAR | Non-members: 520 SAR)
+
+SCHEMA SAMPLE:
+  order_id, order_date, fan_id, product_id, quantity, 
+  order_value_sar, payment_method, shipping_address, cart_abandonment_flag
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 6: OTT VIDEO STREAMING (2-Year History)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Video consumption, audience engagement, content performance
+DATA PERIOD: January 2024 - December 2025 (24 months)
+KEY METRIC: 1.2M stream events
+
+TABLES IN UNIFIED DATASET:
+  • d6_fact_streams_2yr ........................ 1.2M streaming sessions
+  • d6_fact_subscriptions ....................... subscription events
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to D1 (OTT revenue), D2 (engagement timing), D8 (subscriber churn)
+  ✓ USE: Track which fans subscribe, watch behavior, churn predictors
+  ✓ INSIGHT: Content performance, subscription ROI
+
+CORE KPIS (24 MONTHS):
+  • Total Streams: 1.2M
+  • Unique Viewers: 285K
+  • Concurrent Viewers (Peak): 45K (during live matches)
+  • Watch Hours: 8.5M hours total
+  • Average Watch Duration: 28 minutes
+  • Content Completion Rate: 72%
+  • Subscription Churn: 3.2% monthly
+
+CONTENT BREAKDOWN:
+  • Live Matches: 52% of streams
+  • Archive Matches: 24%
+  • Training/Behind-the-Scenes: 14%
+  • Interviews/Documentaries: 10%
+
+SUBSCRIPTION TIERS:
+  • Basic: 45% of subscribers (9.5 SAR/month)
+  • Premium: 35% (19 SAR/month)
+  • VIP: 20% (45 SAR/month)
+
+MATCH-DAY IMPACT:
+  • Normal Day Streams: 3K-5K per day
+  • Match Day Streams: 25K-35K (+500% spike)
+  • Post-Match Viewing: +40% next day (highlights, analysis)
+
+CROSS-DASHBOARD INSIGHTS:
+  • D6 → D1: OTT revenue tracking (20% of total revenue)
+  • D6 → D8: Subscriber tier vs loyalty member? (OTT Premium = 78% VIP members)
+  • D6 → D2: Stream activity vs engagement peaks? (78% correlation during evening peak)
+  • D6 → D7: Match-day viewers vs stadium attendance? (45% of attendees watch replay)
+
+SCHEMA SAMPLE:
+  stream_id, stream_date, fan_id, content_id, content_type, 
+  watch_duration, completion_rate, device_type, subscription_tier
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 7: STADIUM ATTENDANCE & TICKETING (12-Month Period)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Ticket sales, attendance patterns, stadium capacity, fan traffic
+DATA PERIOD: January 2024 - December 2025 (covering 12 match events)
+KEY METRIC: 50K ticket records, 582K total attendance
+
+TABLES IN UNIFIED DATASET:
+  • d7_fact_tickets .............................. 50K+ ticket transactions
+  • d7_fact_attendance ........................... 12 match-level aggregates
+  • d7_dim_matches ............................... 12 match records
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ OUTBOUND: Links to D1 (ticket revenue), D2 (match-day engagement spike), D6 (OTT viewers)
+  ✓ USE: Track who attends, repeat attendance, revenue per attendee
+  ✓ INSIGHT: Fan loyalty, match-day behavior, upsell to OTT/merch
+
+CORE KPIS:
+  • Total Matches: 12
+  • Total Attendance: 582K fans
+  • Average Attendance per Match: 48.5K
+  • Capacity Utilization: 80.8%
+  • Attendance Rate: 88% (tickets sold to attendees)
+  • No-Show Rate: 8%
+  • Repeat Attendees (3+ matches): 60-65%
+
+TICKET SALES BY TYPE:
+  • Season Tickets: 35% of volume (28K holders, recurring revenue)
+  • Premium Day Tickets: 25% (15 SAR, 1.8% no-show)
+  • Regular Day Tickets: 40% (9-10 SAR, 2.2% no-show)
+
+TICKET REVENUE:
+  • Total Season Ticket Revenue: 420K SAR (recurring)
+  • Total Match Ticket Revenue: 520K SAR
+  • Total Ticket Revenue: 940K SAR annually
+
+STADIUM SECTIONS:
+  • Premium: 95% utilization
+  • Standard: 82% utilization
+  • Family: 78% utilization (growth opportunity)
+
+MATCH FACTORS:
+  • Derby Matches: +60% attendance premium
+  • Weekend Matches: +40% vs weekday
+  • Top-Ranked Opponents: Drives attendance
+  • Weather Impact: Rain -5%, Clear +5%
+
+CROSS-DASHBOARD INSIGHTS:
+  • D7 → D1: Ticket revenue (35% of total D1 revenue)
+  • D7 → D2: Match-day engagement spike (+150-200% DAU on match days)
+  • D7 → D6: OTT viewers during matches (45K concurrent viewers for live broadcasts)
+  • D7 → D8: Attendees vs loyalty members (65% of season ticket holders are Gold/VIP)
+  • D7 → D5: Post-match merchandise spike (+35% e-commerce revenue next day)
+
+SCHEMA SAMPLE:
+  ticket_id, match_id, fan_id, ticket_type, ticket_price_sar, 
+  seat_section, attended_flag, purchase_date, purchase_channel
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+DASHBOARD 8: LOYALTY & RETENTION (2-Year History)
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+SCOPE: Loyalty program, member engagement, tier progression, churn drivers
+DATA PERIOD: January 2024 - December 2025 (24 months, complete lifecycle)
+KEY METRIC: 485K members, 80M transactions
+
+TABLES IN UNIFIED DATASET:
+  • d8_dim_loyalty_members_2yr .................. 485K member profiles
+  • d8_fact_loyalty_transactions_2yr ........... 80M point transactions
+  • d8_fact_retention_cohorts_2yr .............. 24 retention cohorts (M0-M24)
+
+CRITICAL FAN_ID LINKAGE:
+  ✓ INBOUND: Receives fan_id from ALL other dashboards
+  ✓ USE: Join ANY dashboard to d8_dim_loyalty_members to see member tier, churn risk
+  ✓ INSIGHT: Which revenue/engagement/social/ticket activities drive loyalty growth?
+
+CORE KPIS (24 MONTHS):
+  • Total Members: 485K
+  • Member Growth: +27% (380K → 485K)
+  • Active Members (30 days): 55-65%
+  • Monthly Churn Rate 2024: 2.35%
+  • Monthly Churn Rate 2025: 2.10% (5% improvement)
+  • Average Engagement Score: 58/100
+
+LOYALTY TIER DISTRIBUTION:
+  • Free: 315,500 (65%)
+  • Silver: 121,250 (25%)
+  • Gold: 38,800 (8%)
+  • VIP: 9,700 (2%)
+
+CHURN BY TIER (YoY IMPROVEMENT):
+  • Free: 3.0% → 2.85% (-5%)
+  • Silver: 1.5% → 1.42% (-5%)
+  • Gold: 0.8% → 0.76% (-5%)
+  • VIP: 0.5% → 0.48% (stable, excellent retention)
+
+POINTS METRICS (24 MONTHS):
+  • 2024 Points Earned: 8.5B
+  • 2025 Points Earned: 9.6B (+12.9% YoY)
+  • Total Points Redeemed: 6.5B
+  • Redemption Rate: 36% overall (34% 2024 → 38% 2025)
+
+REDEMPTION TYPES:
+  • Merchandise: 50% of redemptions
+  • Tickets: 35%
+  • Experiences: 15%
+
+MEMBER SEGMENTS:
+  • Big Spenders: 12-15% (avg lifetime spend: 750+ SAR)
+  • Regular: 35-40% (avg: 300-400 SAR)
+  • Occasional: 40-45% (avg: 100-200 SAR)
+  • At-Risk: 8-12% (churn risk, engagement < 40/100)
+
+RETENTION COHORTS (24-MONTH TRACKING):
+  • M0: 100% (baseline)
+  • M1: 85-94%
+  • M3: 68-82%
+  • M6: 52-70%
+  • M12: 38-55%
+  • M24: 25-40% (full 2-year retention)
+
+LIFETIME VALUE:
+  • Free Tier MLV: 4-12 months
+  • Silver MLV: 8-24 months
+  • Gold MLV: 12-36 months
+  • VIP MLV: 24-60 months
+  • Avg Member Lifetime Value: 18 months
+
+CROSS-DASHBOARD INSIGHTS (THE POWER OF UNIFIED FAN_ID):
+  • D8 → D1: Member revenue tracking (VIP members: 3.2x avg spend vs general)
+  • D8 → D2: Engagement score correlation (High eng: 65% VIP/Gold vs 25% general)
+  • D8 → D4: Member web browsing (Members: 35% higher conversion than non-members)
+  • D8 → D5: Member e-commerce (Members: 2.1x higher AOV, 28% repeat rate)
+  • D8 → D6: OTT subscriber overlap (78% of OTT Premium = VIP loyalty members)
+  • D8 → D7: Season ticket holders (65% are Gold/VIP members, 60-65% attend 3+ matches)
+  • D8 → D3: Social followers in loyalty (18% social followers → loyalty members)
+
+SCHEMA SAMPLE - MEMBERS:
+  member_id, fan_id, join_date, loyalty_tier, current_points, lifetime_points, 
+  lifetime_spend_sar, engagement_score, member_segment, churn_risk_score, mlv_eur
+
+SCHEMA SAMPLE - TRANSACTIONS:
+  transaction_id, transaction_date, member_id, transaction_type (Purchase/Engagement/Ticket/Referral/Birthday),
+  points_earned, points_redeemed, points_balance, redemption_type, churned_this_month
+
+====================================================================================================
+
+🔗 UNIFIED ANALYTICS: COMPLETE CUSTOMER JOURNEY QUERIES
+====================================================================================================
+
+QUERY 1: REVENUE PER CUSTOMER ACROSS ALL CHANNELS
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+  SELECT 
+    d8.fan_id,
+    d8.loyalty_tier,
+    SUM(d1.amount_sar) as merchandise_revenue,
+    SUM(d5.order_value_sar) as ecommerce_revenue,
+    SUM(d6.subscription_value_sar) as ott_revenue,
+    COUNT(DISTINCT d7.ticket_id) as tickets_purchased,
+    SUM(d1.amount_sar + d5.order_value_sar + d6.subscription_value_sar + 
+        COALESCE(d7.ticket_price_sar * COUNT(d7.ticket_id), 0)) as total_revenue_sar,
+    AVG(d2.engagement_score) as avg_engagement_score,
+    COUNT(DISTINCT d3.mention_id) as social_mentions,
+    COUNT(DISTINCT d4.event_id) as web_interactions
+  FROM d8_dim_loyalty_members_2yr d8
+  LEFT JOIN d1_fact_purchases_2yr d1 ON d8.fan_id = d1.fan_id
+  LEFT JOIN d5_fact_orders d5 ON d8.fan_id = d5.fan_id
+  LEFT JOIN d6_fact_subscriptions d6 ON d8.fan_id = d6.fan_id
+  LEFT JOIN d7_fact_tickets d7 ON d8.fan_id = d7.fan_id
+  LEFT JOIN d2_fact_events d2 ON d8.fan_id = d2.fan_id
+  LEFT JOIN d3_fact_social_mentions d3 ON d8.fan_id = d3.fan_id
+  LEFT JOIN d4_fact_page_events_2yr d4 ON d8.fan_id = d4.fan_id
+  GROUP BY d8.fan_id, d8.loyalty_tier
+  ORDER BY total_revenue_sar DESC
+  LIMIT 100
+
+INSIGHTS: Top 100 customers showing revenue contribution from all channels, engagement level, and loyalty tier
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+QUERY 2: MATCH DAY REVENUE IMPACT ANALYSIS
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+  WITH match_days AS (
+    SELECT DISTINCT match_date FROM d7_fact_attendance
+  )
+  SELECT 
+    md.match_date,
+    COUNT(DISTINCT d1.fan_id) as fans_purchasing,
+    SUM(d1.amount_sar) as match_day_revenue,
+    SUM(d1.amount_sar) / NULLIF(LAG(SUM(d1.amount_sar)) OVER (ORDER BY md.match_date), 0) * 100 - 100 as revenue_lift_pct,
+    COUNT(DISTINCT d2.fan_id) as engaged_fans,
+    COUNT(DISTINCT d6.fan_id) as ott_viewers,
+    COUNT(DISTINCT d7.fan_id) as ticket_buyers
+  FROM match_days md
+  LEFT JOIN d1_fact_purchases_2yr d1 ON DATE(d1.purchase_date) IN (md.match_date, md.match_date - 1, md.match_date + 1)
+  LEFT JOIN d2_fact_events d2 ON DATE(d2.event_date) = md.match_date
+  LEFT JOIN d6_fact_streams_2yr d6 ON DATE(d6.stream_date) = md.match_date
+  LEFT JOIN d7_fact_tickets d7 ON d7.match_date = md.match_date
+  GROUP BY md.match_date
+  ORDER BY md.match_date
+
+INSIGHTS: Match day revenue spike (+150-180%), concurrent viewers, cross-channel engagement
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+📊 DATASET SUMMARY
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+UNIFIED DATASET: alraid_cortex (Single BigQuery Dataset)
+
+| Dashboard | Table Count | Total Rows | Data Period | Key Metric |
+|-----------|-------------|-----------|-------------|------------|
+| D1 Revenue | 4 | 14K | 2024-2025 (2yr) | 9.3M SAR |
+| D2 Engagement | 1 | 227K | 2025 (1yr) | 245K DAU |
+| D3 Social | 1 | 1.1M | 2025 (1yr) | 1.1M mentions |
+| D4 Web App | 2 | 985K | 2024-2025 (2yr) | 985K pageviews |
+| D5 E-Commerce | 1 | 850K | 2025 (1yr) | 850K orders |
+| D6 OTT Streaming | 2 | 1.2M | 2024-2025 (2yr) | 1.2M streams |
+| D7 Stadium | 3 | 50K | 2024-2025 (1yr period) | 50K tickets |
+| D8 Loyalty | 3 | 80M+ | 2024-2025 (2yr) | 485K members |
+| **TOTAL** | **~25** | **84M+** | **Mixed** | **44M+ records** |
+
+UNIFIED LINKING FIELD: fan_id (ALRAID000001 - ALRAID500000)
+
+

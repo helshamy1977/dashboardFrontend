@@ -1,0 +1,642 @@
+====================================================================================================
+COMPLETE TABLE SCHEMAS FOR ALL DASHBOARDS
+====================================================================================================
+
+This document provides complete field-by-field schemas for every table in the unified alraid_cortex
+BigQuery dataset. Use this for:
+  • Data validation during import
+  • Looker model development
+  • Query writing
+  • Understanding data types and relationships
+
+====================================================================================================
+
+DASHBOARD 1: REVENUE ANALYTICS - TABLE SCHEMAS
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE 1: d1_fact_purchases_2yr (13,190 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Individual transaction records (2024-2025)
+Grain: One row per purchase transaction
+Primary Key: transaction_id
+Foreign Key: fan_id (links to other dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| transaction_id | STRING | Unique transaction identifier | TXN00000001 | NO |
+| purchase_date | DATE | Date of purchase | 2025-03-15 | NO |
+| purchase_year | INTEGER | Year (2024 or 2025) | 2025 | NO |
+| purchase_month | STRING | Year-month identifier | 2025-03 | NO |
+| purchase_dow | STRING | Day of week | Monday, Tuesday, etc. | NO |
+| fan_id | STRING | Customer ID (links to all dashboards) | ALRAID000042 | NO |
+| product_category | STRING | Category | Merchandise, Tickets, OTT, Sponsorship | NO |
+| product_name | STRING | Product name | Team Jersey, Season Ticket, etc. | NO |
+| quantity | INTEGER | Number of units purchased | 1, 2, 3... | NO |
+| unit_price_sar | FLOAT64 | Price per unit (SAR) | 65.50, 450.00 | NO |
+| amount_sar | FLOAT64 | Total transaction amount (SAR) | 65.50, 1200.50 | NO |
+| margin_pct | FLOAT64 | Profit margin percentage | 55.0, 75.0, 85.0 | NO |
+| refund_flag | BOOLEAN | Was this transaction refunded? | TRUE, FALSE | NO |
+| refund_amount_sar | FLOAT64 | Amount refunded (0 if not refunded) | 0.00, 65.50 | NO |
+| payment_method | STRING | Payment method used | Credit Card, Mobile Payment, etc. | NO |
+| payment_successful | BOOLEAN | Did payment succeed? | TRUE, FALSE | NO |
+| region | STRING | Geographic region | Cairo, Alexandria, Giza, etc. | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT COUNT(*) as total_rows, 
+         COUNT(DISTINCT fan_id) as unique_fans,
+         COUNT(CASE WHEN refund_flag THEN 1 END) as refunded_count,
+         SUM(CASE WHEN payment_successful THEN amount_sar ELSE 0 END) as total_revenue
+  FROM alraid_cortex.d1_fact_purchases_2yr;
+
+EXPECTED RESULTS:
+  total_rows: 13,190
+  unique_fans: ~8,500
+  refunded_count: ~237
+  total_revenue: ~9,300,000
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 2: d1_dim_products (21 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Product master data with performance metrics
+Grain: One row per product (aggregated from fact_purchases_2yr)
+Primary Key: product_id
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| product_id | STRING | Unique product identifier | PRD000001 | NO |
+| product_name | STRING | Product name | Team Jersey | NO |
+| product_category | STRING | Product category | Merchandise, Tickets, OTT, Sponsorship | NO |
+| units_sold_2yr | INTEGER | Total units sold (24 months) | 28000 | NO |
+| total_revenue_sar | FLOAT64 | Gross revenue before refunds (SAR) | 387000.00 | NO |
+| total_refunds_sar | FLOAT64 | Total refund amounts (SAR) | 8000.50 | NO |
+| net_revenue_sar | FLOAT64 | Revenue after refunds (SAR) | 379000.50 | NO |
+| avg_order_value_sar | FLOAT64 | Average transaction value (SAR) | 65.50 | NO |
+| margin_pct | FLOAT64 | Profit margin percentage | 55.0, 75.0, 85.0 | NO |
+| gross_profit_sar | FLOAT64 | Total gross profit (SAR) | 208450.00 | NO |
+| transactions_count | INTEGER | Number of transactions for product | 5912 | NO |
+| refund_rate_pct | FLOAT64 | Percentage of orders refunded | 2.1, 1.8, 0.5 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT product_category, 
+         COUNT(*) as product_count,
+         SUM(units_sold_2yr) as total_units,
+         SUM(net_revenue_sar) as category_revenue
+  FROM alraid_cortex.d1_dim_products
+  GROUP BY product_category;
+
+EXPECTED RESULTS:
+  Merchandise: 7 products, 65K units, 3.7M SAR
+  Tickets: 5 products, 18K units, 3.3M SAR
+  OTT: 3 products, 28K units, 1.9M SAR
+  Sponsorship: 1 product, 1 deal, 0.5M SAR
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 3: d1_fact_daily_revenue_2yr (730 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Daily revenue aggregates (one row per day, 2024-2025)
+Grain: One row per calendar day
+Primary Key: date
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| date | DATE | Calendar date | 2025-03-15 | NO |
+| year | INTEGER | Year | 2025 | NO |
+| month | STRING | Year-month | 2025-03 | NO |
+| dow | STRING | Day of week | Monday, Tuesday, etc. | NO |
+| is_weekend | INTEGER | 1 if Sat/Sun, 0 if weekday | 0, 1 | NO |
+| total_transactions | INTEGER | Total transaction count | 18 | NO |
+| successful_transactions | INTEGER | Successful payments | 17 | NO |
+| failed_transactions | INTEGER | Failed payments | 1 | NO |
+| total_revenue_sar | FLOAT64 | Gross revenue (SAR) | 12500.00 | NO |
+| total_refunds_sar | FLOAT64 | Refunds issued (SAR) | 200.00 | NO |
+| net_revenue_sar | FLOAT64 | Revenue after refunds (SAR) | 12300.00 | NO |
+| avg_transaction_value_sar | FLOAT64 | Average transaction size (SAR) | 694.12 | NO |
+| payment_success_rate_pct | FLOAT64 | Success rate percentage | 94.4, 98.2 | NO |
+| refund_rate_pct | FLOAT64 | Refund percentage | 1.2, 1.8 | NO |
+| unique_fans | INTEGER | Unique customers that day | 12 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT year, month, 
+         SUM(total_transactions) as monthly_txns,
+         SUM(net_revenue_sar) as monthly_revenue,
+         AVG(total_transactions) as avg_daily_txns
+  FROM alraid_cortex.d1_fact_daily_revenue_2yr
+  GROUP BY year, month
+  ORDER BY year, month;
+
+EXPECTED RESULTS:
+  2024-01: ~5,000 transactions, 4.1M SAR annual total
+  2025-01: ~7,000 transactions, 5.2M SAR annual total
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 4: d1_fact_monthly_revenue_2yr (24 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Monthly revenue summary with category breakdown
+Grain: One row per calendar month
+Primary Key: month
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| month | STRING | Month identifier | 2025-03 | NO |
+| year | INTEGER | Year | 2025 | NO |
+| month_num | INTEGER | Month number (1-12) | 3 | NO |
+| total_transactions | INTEGER | Total transactions | 486 | NO |
+| total_revenue_sar | FLOAT64 | Gross revenue (SAR) | 420000.00 | NO |
+| merchandise_revenue_sar | FLOAT64 | Merchandise category revenue | 168000.00 | NO |
+| tickets_revenue_sar | FLOAT64 | Tickets category revenue | 147000.00 | NO |
+| ott_revenue_sar | FLOAT64 | OTT category revenue | 84000.00 | NO |
+| sponsorship_revenue_sar | FLOAT64 | Sponsorship revenue | 21000.00 | NO |
+| total_refunds_sar | FLOAT64 | Total refunds | 7500.00 | NO |
+| net_revenue_sar | FLOAT64 | Revenue after refunds (SAR) | 412500.00 | NO |
+| avg_order_value_sar | FLOAT64 | Average order value (SAR) | 864.20 | NO |
+| units_sold | INTEGER | Total units sold | 680 | NO |
+| unique_customers | INTEGER | Unique customers | 420 | NO |
+| payment_success_rate_pct | FLOAT64 | Payment success % | 98.2 | NO |
+| refund_rate_pct | FLOAT64 | Refund rate % | 1.8 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT SUM(total_transactions) as total_txns,
+         SUM(net_revenue_sar) as total_revenue,
+         SUM(merchandise_revenue_sar + tickets_revenue_sar + ott_revenue_sar + sponsorship_revenue_sar) as category_total
+  FROM alraid_cortex.d1_fact_monthly_revenue_2yr;
+
+EXPECTED: ~13,190 transactions, ~9.3M SAR
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 2: FAN ENGAGEMENT - TABLE SCHEMA
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE: d2_fact_events (227,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Individual engagement events (2025)
+Grain: One row per event
+Primary Key: event_id
+Foreign Key: fan_id (links to all dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| event_id | STRING | Unique event identifier | EVT0000001 | NO |
+| event_date | DATE | Date of event | 2025-03-15 | NO |
+| event_timestamp | TIMESTAMP | Full timestamp | 2025-03-15 21:30:45 | NO |
+| fan_id | STRING | Customer ID (links to all dashboards) | ALRAID000042 | NO |
+| event_type | STRING | Type of event | app_open, post_view, comment, share, etc. | NO |
+| platform | STRING | Platform used | iOS, Android, Web, WhatsApp, Telegram | NO |
+| session_duration | INTEGER | Session length (seconds) | 850 | NO |
+| engagement_score | INTEGER | Engagement score (0-100) | 68 | NO |
+| region | STRING | Geographic region | Cairo, Alexandria, etc. | NO |
+| device_type | STRING | Device type | iPhone, Android Phone, Desktop | NO |
+| is_prayer_time | BOOLEAN | During prayer time? | TRUE, FALSE | NO |
+| hour_of_day | INTEGER | Hour (0-23) | 21 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT COUNT(*) as total_events,
+         COUNT(DISTINCT fan_id) as unique_fans,
+         AVG(engagement_score) as avg_engagement,
+         COUNT(CASE WHEN platform IN ('iOS', 'Android') THEN 1 END) as mobile_events
+  FROM alraid_cortex.d2_fact_events;
+
+EXPECTED:
+  total_events: 227,000
+  unique_fans: 150,000+
+  avg_engagement: 68
+  mobile_events: 197,000 (87%)
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 3: SOCIAL MEDIA - TABLE SCHEMA
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE: d3_fact_social_mentions (1,100,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Social media mentions and engagement
+Grain: One row per mention
+Primary Key: mention_id
+Foreign Key: fan_id (links to other dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| mention_id | STRING | Unique mention identifier | MEN0000001 | NO |
+| mention_date | DATE | Date of mention | 2025-03-15 | NO |
+| platform | STRING | Social platform | Twitter, Instagram, TikTok, YouTube, Facebook | NO |
+| message | STRING | Mention text/content | "Great match today!" | YES |
+| reach | INTEGER | Content reach (impressions) | 5000 | NO |
+| engagement_count | INTEGER | Likes + comments + shares | 250 | NO |
+| sentiment_score | INTEGER | Sentiment (0-100, 50=neutral) | 75 | NO |
+| fan_id | STRING | Customer ID (if identifiable) | ALRAID000042 | YES |
+| campaign_id | STRING | Associated campaign (if any) | CAM00001 | YES |
+| source | STRING | Source type | organic, paid, influencer | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT platform,
+         COUNT(*) as mention_count,
+         SUM(reach) as total_reach,
+         AVG(sentiment_score) as avg_sentiment
+  FROM alraid_cortex.d3_fact_social_mentions
+  GROUP BY platform;
+
+EXPECTED:
+  Twitter: 462,000 mentions (42%)
+  Instagram: 385,000 mentions (35%)
+  TikTok: 198,000 mentions (18%)
+  YouTube: 55,000 mentions (5%)
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 4: WEB APP ANALYTICS - TABLE SCHEMAS
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE 1: d4_fact_page_events_2yr (985,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Web page view events (2024-2025)
+Grain: One row per page view
+Primary Key: event_id
+Foreign Key: fan_id (links to other dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| event_id | STRING | Unique event identifier | WEB0000001 | NO |
+| event_date | DATE | Date of page view | 2025-03-15 | NO |
+| event_year | INTEGER | Year | 2025 | NO |
+| page_path | STRING | URL path | /shop, /matches, /players, /news | NO |
+| page_title | STRING | Page title | "Shop - Al-Raid FC" | NO |
+| fan_id | STRING | Customer ID (links to all dashboards) | ALRAID000042 | YES |
+| session_id | STRING | Unique session identifier | SES0000001 | NO |
+| device_type | STRING | Device type | iOS, Android, Desktop | NO |
+| platform | STRING | Platform | iOS, Android, Web | NO |
+| time_on_page_seconds | INTEGER | Time spent on page | 45 | NO |
+| bounce_flag | BOOLEAN | Did user bounce? | TRUE, FALSE | NO |
+| referrer_source | STRING | Traffic source | direct, google, facebook, email, twitter, other | NO |
+| user_type | STRING | User type | new, returning | NO |
+| page_performance_score | INTEGER | Page performance (0-100) | 85 | NO |
+| hour_of_day | INTEGER | Hour (0-23) | 21 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT COUNT(*) as total_pageviews,
+         COUNT(DISTINCT fan_id) as unique_visitors,
+         COUNT(CASE WHEN bounce_flag THEN 1 END) as bounces,
+         ROUND(100.0 * COUNT(CASE WHEN bounce_flag THEN 1 END) / COUNT(*), 1) as bounce_rate_pct
+  FROM alraid_cortex.d4_fact_page_events_2yr;
+
+EXPECTED:
+  total_pageviews: 985,000
+  unique_visitors: 245,000
+  bounce_rate_pct: 31.2%
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 2: d4_fact_conversions_2yr
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Conversion funnel events
+Grain: One row per conversion step
+Primary Key: conversion_id
+Foreign Key: fan_id, session_id (link to purchases)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| conversion_id | STRING | Unique conversion ID | CONV000001 | NO |
+| session_id | STRING | Session identifier | SES0000001 | NO |
+| fan_id | STRING | Customer ID | ALRAID000042 | NO |
+| conversion_date | DATE | Conversion date | 2025-03-15 | NO |
+| conversion_timestamp | TIMESTAMP | Full timestamp | 2025-03-15 21:30:45 | NO |
+| conversion_type | STRING | Type | purchase, subscription, registration | NO |
+| funnel_step | STRING | Funnel stage | view, browse, add_to_cart, checkout, purchase | NO |
+| step_sequence | INTEGER | Step number in sequence | 1, 2, 3, 4, 5 | NO |
+| device_type | STRING | Device type | iOS, Android, Desktop | NO |
+| purchase_amount_sar | FLOAT64 | Purchase amount (if applicable) | 650.00 | YES |
+| time_to_conversion_seconds | INTEGER | Time from first page to conversion | 3600 | NO |
+| referrer_source | STRING | Traffic source | direct, google, facebook, email | NO |
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 5: E-COMMERCE - TABLE SCHEMA
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE: d5_fact_orders (850,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: E-commerce orders and cart events
+Grain: One row per order
+Primary Key: order_id
+Foreign Key: fan_id (links to other dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| order_id | STRING | Unique order identifier | ORD0000001 | NO |
+| order_date | DATE | Order date | 2025-03-15 | NO |
+| fan_id | STRING | Customer ID | ALRAID000042 | NO |
+| product_id | STRING | Product ID | PRD000001 | NO |
+| quantity | INTEGER | Quantity ordered | 1, 2, 3 | NO |
+| order_value_sar | FLOAT64 | Order total (SAR) | 650.00 | NO |
+| payment_method | STRING | Payment method | Credit Card, Mobile Payment, etc. | NO |
+| shipping_address | STRING | Shipping region | Cairo, Alexandria, etc. | NO |
+| cart_abandonment_flag | BOOLEAN | Was cart abandoned? | TRUE, FALSE | NO |
+| order_status | STRING | Status | completed, cancelled, refunded | NO |
+| is_bundle_purchase | BOOLEAN | Part of bundle? | TRUE, FALSE | NO |
+| repeat_purchase_count | INTEGER | Customer's repeat count | 1, 2, 3+ | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT COUNT(*) as total_orders,
+         COUNT(DISTINCT fan_id) as unique_customers,
+         SUM(order_value_sar) as total_value,
+         AVG(order_value_sar) as avg_order_value
+  FROM alraid_cortex.d5_fact_orders;
+
+EXPECTED:
+  total_orders: 850,000
+  unique_customers: 180,000
+  total_value: ~550M SAR
+  avg_order_value: 650 SAR
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 6: OTT STREAMING - TABLE SCHEMAS
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE 1: d6_fact_streams_2yr (1,200,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Video streaming sessions (2024-2025)
+Grain: One row per stream session
+Primary Key: stream_id
+Foreign Key: fan_id (links to other dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| stream_id | STRING | Unique stream identifier | STR0000001 | NO |
+| stream_date | DATE | Date of stream | 2025-03-15 | NO |
+| stream_year | INTEGER | Year | 2025 | NO |
+| fan_id | STRING | Customer ID | ALRAID000042 | NO |
+| content_id | STRING | Content identifier | CNT0000001 | NO |
+| content_type | STRING | Type | live_match, archive_match, training, interview, documentary | NO |
+| watch_duration | INTEGER | Watch duration (minutes) | 45 | NO |
+| completion_rate | FLOAT64 | Percentage completed (0-100) | 78.5 | NO |
+| device_type | STRING | Device type | iOS, Android, Web, Smart TV | NO |
+| subscription_tier | STRING | Subscriber level | Basic, Premium, VIP | NO |
+| concurrent_viewer_count | INTEGER | Concurrent viewers (if live) | 35000 | YES |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT COUNT(*) as total_streams,
+         COUNT(DISTINCT fan_id) as unique_viewers,
+         SUM(watch_duration) as total_watch_minutes,
+         AVG(completion_rate) as avg_completion_rate
+  FROM alraid_cortex.d6_fact_streams_2yr;
+
+EXPECTED:
+  total_streams: 1,200,000
+  unique_viewers: 285,000
+  total_watch_minutes: 8,500,000
+  avg_completion_rate: 72%
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 2: d6_fact_subscriptions
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: OTT subscription transactions
+Grain: One row per subscription event
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| subscription_id | STRING | Unique subscription ID | SUB0000001 | NO |
+| fan_id | STRING | Customer ID | ALRAID000042 | NO |
+| subscription_date | DATE | Subscription date | 2025-03-15 | NO |
+| subscription_tier | STRING | Tier level | Basic, Premium, VIP | NO |
+| monthly_price_sar | FLOAT64 | Monthly price (SAR) | 9.5, 19.0, 45.0 | NO |
+| billing_cycle | STRING | Billing period | monthly, annual | NO |
+| is_active | BOOLEAN | Currently active? | TRUE, FALSE | NO |
+| churn_date | DATE | Date cancelled (if applicable) | 2025-06-15 | YES |
+| subscription_value_sar | FLOAT64 | Total subscription value | 114.00 | NO |
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 7: STADIUM TICKETING - TABLE SCHEMAS
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE 1: d7_fact_tickets (50,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Individual ticket sales
+Grain: One row per ticket
+Primary Key: ticket_id
+Foreign Key: fan_id (links to other dashboards), match_id
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| ticket_id | STRING | Unique ticket identifier | TIK0000001 | NO |
+| match_id | STRING | Match identifier | MAT000001 | NO |
+| fan_id | STRING | Customer ID | ALRAID000042 | YES |
+| ticket_type | STRING | Ticket type | season, premium_match, regular_match, family | NO |
+| ticket_price_sar | FLOAT64 | Ticket price (SAR) | 15.0, 10.0, 450.0 | NO |
+| seat_section | STRING | Stadium section | A1, B5, VIP, Family | NO |
+| attended_flag | BOOLEAN | Did fan attend? | TRUE, FALSE | NO |
+| purchase_date | DATE | Date ticket purchased | 2025-03-10 | NO |
+| purchase_channel | STRING | Purchase channel | website, box_office, partner | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT COUNT(*) as total_tickets,
+         COUNT(DISTINCT fan_id) as unique_buyers,
+         SUM(CASE WHEN attended_flag THEN 1 END) as attendance_count,
+         ROUND(100.0 * SUM(CASE WHEN attended_flag THEN 1 END) / COUNT(*), 1) as attendance_rate_pct
+  FROM alraid_cortex.d7_fact_tickets;
+
+EXPECTED:
+  total_tickets: 50,000
+  attendance_rate_pct: 88%
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 2: d7_fact_attendance (12 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Per-match attendance summary
+Grain: One row per match
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| match_id | STRING | Match identifier | MAT000001 | NO |
+| match_date | DATE | Match date | 2025-03-22 | NO |
+| opponent | STRING | Opposing team | Team A | NO |
+| stadium_capacity | INTEGER | Stadium capacity | 60000 | NO |
+| tickets_sold | INTEGER | Tickets sold | 48500 | NO |
+| attendance | INTEGER | Actual attendance | 42680 | NO |
+| no_show_count | INTEGER | Tickets not used | 5820 | NO |
+| capacity_utilization_pct | FLOAT64 | Utilization (0-100) | 80.8 | NO |
+| revenue_sar | FLOAT64 | Ticket revenue (SAR) | 580000 | NO |
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+DASHBOARD 8: LOYALTY & RETENTION - TABLE SCHEMAS
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+TABLE 1: d8_dim_loyalty_members_2yr (485,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Loyalty program member master data
+Grain: One row per member
+Primary Key: member_id
+Foreign Key: fan_id (links to all dashboards)
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| member_id | STRING | Unique member ID | MEM0000001 | NO |
+| fan_id | STRING | Customer ID (links to all dashboards) | ALRAID000042 | NO |
+| join_date | DATE | Date joined loyalty program | 2024-01-15 | NO |
+| loyalty_tier | STRING | Current tier | Free, Silver, Gold, VIP | NO |
+| current_points | INTEGER | Current point balance | 2500 | NO |
+| lifetime_points | INTEGER | Total points ever earned | 8500 | NO |
+| lifetime_spend_sar | FLOAT64 | Total spend in program (SAR) | 8500 | NO |
+| tier_since_date | DATE | Date reached current tier | 2024-06-01 | NO |
+| is_active | BOOLEAN | Active in last 30 days? | TRUE, FALSE | NO |
+| last_activity_date | DATE | Last engagement date | 2025-03-14 | NO |
+| engagement_score | INTEGER | Engagement score (0-100) | 68 | NO |
+| member_segment | STRING | Segment | Big_Spenders, Regular, Occasional, At_Risk | NO |
+| mlv_eur | INTEGER | Member Lifetime Value (months) | 18 | NO |
+| retention_cohort_month | STRING | Cohort (join month) | 2024-01 | NO |
+| churn_risk_score | INTEGER | Churn risk (0-100) | 35 | NO |
+| reactivation_flag | BOOLEAN | Flagged for reactivation? | TRUE, FALSE | NO |
+| tenure_months | INTEGER | Months in program | 14 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT loyalty_tier,
+         COUNT(*) as member_count,
+         AVG(current_points) as avg_points,
+         AVG(engagement_score) as avg_engagement,
+         AVG(CAST(churn_risk_score AS FLOAT64)) as avg_churn_risk
+  FROM alraid_cortex.d8_dim_loyalty_members_2yr
+  GROUP BY loyalty_tier;
+
+EXPECTED:
+  Free: 315,500 members
+  Silver: 121,250 members
+  Gold: 38,800 members
+  VIP: 9,700 members
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 2: d8_fact_loyalty_transactions_2yr (80,000,000 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Daily loyalty program transactions
+Grain: One row per member transaction
+Primary Key: transaction_id
+Foreign Key: member_id, fan_id
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| transaction_id | STRING | Unique transaction ID | LTX0000001 | NO |
+| transaction_date | DATE | Transaction date | 2025-03-15 | NO |
+| transaction_year | INTEGER | Year | 2025 | NO |
+| transaction_month | STRING | Year-month | 2025-03 | NO |
+| member_id | STRING | Member ID | MEM0000001 | NO |
+| fan_id | STRING | Customer ID | ALRAID000042 | NO |
+| loyalty_tier | STRING | Tier at time of transaction | Free, Silver, Gold, VIP | NO |
+| transaction_type | STRING | Type | Purchase, Engagement, Ticket, Referral, Birthday, Other | NO |
+| points_earned | INTEGER | Points gained | 50, 100, 500 | NO |
+| points_redeemed | INTEGER | Points spent | 0, 100, 250 | NO |
+| points_balance | INTEGER | Balance after transaction | 2500 | NO |
+| redemption_type | STRING | What redeemed for | Merchandise, Tickets, Experiences, None | YES |
+| source_activity | STRING | What generated points | purchase, engagement, referral, birthday | NO |
+| churned_this_month | BOOLEAN | Did member churn this month? | TRUE, FALSE | NO |
+| engagement_score | INTEGER | Engagement score (0-100) | 68 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT transaction_year,
+         COUNT(*) as transaction_count,
+         SUM(points_earned) as total_points_earned,
+         SUM(points_redeemed) as total_points_redeemed,
+         COUNT(CASE WHEN churned_this_month THEN 1 END) as churn_count
+  FROM alraid_cortex.d8_fact_loyalty_transactions_2yr
+  GROUP BY transaction_year;
+
+EXPECTED:
+  2024: 40M transactions, 8.5B points earned
+  2025: 40M+ transactions, 9.6B points earned
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+TABLE 3: d8_fact_retention_cohorts_2yr (24 rows)
+────────────────────────────────────────────────────────────────────────────────────────────────
+
+Purpose: Member retention cohort analysis (M0-M24)
+Grain: One row per cohort month
+
+SCHEMA:
+
+| Field Name | Data Type | Description | Sample Value | Nullable |
+|------------|-----------|-------------|--------------|----------|
+| cohort_id | STRING | Cohort identifier | COH202401 | NO |
+| cohort_month | STRING | Join month | 2024-01 | NO |
+| member_count | INTEGER | Initial cohort size | 20000 | NO |
+| m0_active | INTEGER | Active at M0 (baseline) | 20000 | NO |
+| m1_active | INTEGER | Active at month 1 | 17600 | NO |
+| m3_active | INTEGER | Active at month 3 | 13600 | NO |
+| m6_active | INTEGER | Active at month 6 | 10800 | NO |
+| m12_active | INTEGER | Active at month 12 | 7600 | NO |
+| m24_active | INTEGER | Active at month 24 | 5000 | NO |
+| m1_retention_pct | FLOAT64 | Month 1 retention | 88.0 | NO |
+| m3_retention_pct | FLOAT64 | Month 3 retention | 68.0 | NO |
+| m6_retention_pct | FLOAT64 | Month 6 retention | 54.0 | NO |
+| m12_retention_pct | FLOAT64 | Month 12 retention | 38.0 | NO |
+| cohort_retention_pct_m24 | FLOAT64 | Full 24-month retention | 25.0 | NO |
+
+SAMPLE QUERY TO VALIDATE:
+  SELECT AVG(member_count) as avg_cohort_size,
+         AVG(m1_retention_pct) as avg_m1_retention,
+         AVG(m6_retention_pct) as avg_m6_retention,
+         AVG(cohort_retention_pct_m24) as avg_m24_retention
+  FROM alraid_cortex.d8_fact_retention_cohorts_2yr;
+
+EXPECTED:
+  avg_cohort_size: ~20,000
+  avg_m24_retention: 31-35%
+
+════════════════════════════════════════════════════════════════════════════════════════════════
+
+✅ COMPLETE SCHEMA REFERENCE COMPLETE
+
+All 25 tables now have complete field-by-field schemas with data types, descriptions, and
+sample values. Use this as reference for Looker development, query writing, and data validation.
+
+====================================================================================================

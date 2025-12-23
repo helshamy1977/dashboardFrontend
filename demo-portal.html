@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Al-Raid CORTEX | Analytics Platform</title>
+    <style>
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #0d0d0d;
+            --bg-tertiary: #1a1a1a;
+            --bg-card: #141414;
+            --bg-hover: #1f1f1f;
+            --text-primary: #f5f5f7;
+            --text-secondary: #86868b;
+            --text-muted: #6e6e73;
+            --accent: #0071e3;
+            --accent-hover: #0077ed;
+            --border: rgba(255, 255, 255, 0.08);
+            --border-light: rgba(255, 255, 255, 0.12);
+            --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+            --shadow-lg: 0 8px 48px rgba(0, 0, 0, 0.5);
+            --radius: 12px;
+            --radius-lg: 20px;
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 280px;
+            min-width: 280px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .sidebar-header {
+            padding: 24px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-logo {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #0071e3 0%, #00c7be 100%);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 18px;
+            color: white;
+            letter-spacing: -0.5px;
+        }
+
+        .brand-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .brand-name {
+            font-size: 17px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+            color: var(--text-primary);
+        }
+
+        .brand-tagline {
+            font-size: 12px;
+            color: var(--text-muted);
+            letter-spacing: 0.2px;
+            margin-top: 2px;
+        }
+
+        .sidebar-section {
+            padding: 16px 12px;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .section-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-muted);
+            padding: 0 8px;
+            margin-bottom: 8px;
+        }
+
+        .nav-list {
+            list-style: none;
+            margin-top: 12px;
+        }
+
+        .nav-item {
+            margin-bottom: 4px;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 12px;
+            border-radius: var(--radius);
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: var(--transition);
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+
+        .nav-link:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+
+        .nav-link.active {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border-color: var(--border-light);
+        }
+
+        .nav-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .nav-icon svg {
+            width: 18px;
+            height: 18px;
+            stroke: currentColor;
+            stroke-width: 1.5;
+            fill: none;
+        }
+
+        .nav-item:nth-child(1) .nav-icon {
+            background: rgba(52, 199, 89, 0.15);
+            color: #34c759;
+        }
+
+        .nav-item:nth-child(2) .nav-icon {
+            background: rgba(255, 149, 0, 0.15);
+            color: #ff9500;
+        }
+
+        .nav-item:nth-child(3) .nav-icon {
+            background: rgba(0, 122, 255, 0.15);
+            color: #007aff;
+        }
+
+        .nav-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .nav-title {
+            font-weight: 500;
+            line-height: 1.3;
+        }
+
+        .nav-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .sidebar-footer {
+            padding: 16px 20px;
+            border-top: 1px solid var(--border);
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .user-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-hover) 100%);
+            border: 1px solid var(--border-light);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .user-details {
+            flex: 1;
+        }
+
+        .user-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .user-role {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--bg-primary);
+        }
+
+        .content-header {
+            padding: 20px 32px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(13, 13, 13, 0.8);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        .header-title {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header-title h1 {
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+        }
+
+        .header-breadcrumb {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: var(--transition);
+            border: none;
+            font-family: inherit;
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-light);
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-hover);
+            border-color: var(--text-muted);
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+        }
+
+        .btn svg {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            stroke-width: 2;
+            fill: none;
+        }
+
+        /* Dashboard Container */
+        .dashboard-container {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .dashboard-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: var(--bg-primary);
+        }
+
+        /* Welcome State */
+        .welcome-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .welcome-icon {
+            width: 80px;
+            height: 80px;
+            border-radius: 24px;
+            background: linear-gradient(135deg, rgba(0, 113, 227, 0.15) 0%, rgba(0, 199, 190, 0.15) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+
+        .welcome-icon svg {
+            width: 40px;
+            height: 40px;
+            stroke: var(--accent);
+            stroke-width: 1.5;
+            fill: none;
+        }
+
+        .welcome-title {
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            margin-bottom: 12px;
+        }
+
+        .welcome-subtitle {
+            font-size: 16px;
+            color: var(--text-secondary);
+            max-width: 400px;
+            line-height: 1.6;
+            margin-bottom: 32px;
+        }
+
+        .dashboard-cards {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .dashboard-card {
+            width: 200px;
+            padding: 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            cursor: pointer;
+            transition: var(--transition);
+            text-align: left;
+        }
+
+        .dashboard-card:hover {
+            background: var(--bg-hover);
+            border-color: var(--border-light);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+        }
+
+        .card-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 16px;
+        }
+
+        .card-icon svg {
+            width: 22px;
+            height: 22px;
+            stroke: currentColor;
+            stroke-width: 1.5;
+            fill: none;
+        }
+
+        .card-icon.revenue {
+            background: rgba(52, 199, 89, 0.15);
+            color: #34c759;
+        }
+
+        .card-icon.engagement {
+            background: rgba(255, 149, 0, 0.15);
+            color: #ff9500;
+        }
+
+        .card-icon.social {
+            background: rgba(0, 122, 255, 0.15);
+            color: #007aff;
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .card-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+
+        /* Loading State */
+        .loading-overlay {
+            position: absolute;
+            inset: 0;
+            background: var(--bg-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            opacity: 0;
+            visibility: hidden;
+            transition: var(--transition);
+        }
+
+        .loading-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .loading-spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            margin-top: 16px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        /* Status Badge */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            background: rgba(52, 199, 89, 0.15);
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #34c759;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: #34c759;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                left: -280px;
+                z-index: 100;
+                transition: var(--transition);
+            }
+
+            .sidebar.open {
+                left: 0;
+            }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-light);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="brand">
+                    <div class="brand-logo">AR</div>
+                    <div class="brand-text">
+                        <span class="brand-name">Al-Raid CORTEX</span>
+                        <span class="brand-tagline">Analytics Platform</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <span class="section-label">Dashboards</span>
+                <ul class="nav-list">
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="revenue" data-id="3">
+                            <div class="nav-icon">
+                                <svg viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Revenue Analytics</span>
+                                <span class="nav-subtitle">Sales, purchases, and financial metrics</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="engagement" data-id="4">
+                            <div class="nav-icon">
+                                <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Fan Engagement Hub</span>
+                                <span class="nav-subtitle">User activity and engagement depth</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="social" data-id="5">
+                            <div class="nav-icon">
+                                <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Social Media Performance</span>
+                                <span class="nav-subtitle">Mentions, sentiment, and campaigns</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="ai-charts" data-id="2">
+                            <div class="nav-icon" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6;">
+                                <svg viewBox="0 0 24 24"><path d="M12 3l1.912 5.813a2 2 0 001.275 1.275L21 12l-5.813 1.912a2 2 0 00-1.275 1.275L12 21l-1.912-5.813a2 2 0 00-1.275-1.275L3 12l5.813-1.912a2 2 0 001.275-1.275L12 3z"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">AI Generated Charts</span>
+                                <span class="nav-subtitle">Charts created by AI Assistant</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="ott" data-id="7">
+                            <div class="nav-icon" style="background: rgba(236, 72, 153, 0.15); color: #ec4899;">
+                                <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">OTT Streaming</span>
+                                <span class="nav-subtitle">Video streaming analytics</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="stadium" data-id="8">
+                            <div class="nav-icon" style="background: rgba(249, 115, 22, 0.15); color: #f97316;">
+                                <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Stadium & Ticketing</span>
+                                <span class="nav-subtitle">Match attendance and tickets</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="loyalty" data-id="9">
+                            <div class="nav-icon" style="background: rgba(234, 179, 8, 0.15); color: #eab308;">
+                                <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Loyalty & Retention</span>
+                                <span class="nav-subtitle">Member loyalty program</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="ecommerce" data-id="10">
+                            <div class="nav-icon" style="background: rgba(20, 184, 166, 0.15); color: #14b8a6;">
+                                <svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">E-Commerce</span>
+                                <span class="nav-subtitle">Merchandise and orders</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="demographics" data-id="11">
+                            <div class="nav-icon" style="background: rgba(6, 182, 212, 0.15); color: #06b6d4;">
+                                <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Fan Demographics</span>
+                                <span class="nav-subtitle">Fan base insights</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="operations" data-id="12">
+                            <div class="nav-icon" style="background: rgba(100, 116, 139, 0.15); color: #64748b;">
+                                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Operations</span>
+                                <span class="nav-subtitle">System performance</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="executive" data-id="13">
+                            <div class="nav-icon" style="background: rgba(34, 197, 94, 0.15); color: #22c55e;">
+                                <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Executive Summary</span>
+                                <span class="nav-subtitle">High-level KPIs</span>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-dashboard="unified" data-id="14">
+                            <div class="nav-icon" style="background: rgba(168, 85, 247, 0.15); color: #a855f7;">
+                                <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                            </div>
+                            <div class="nav-text">
+                                <span class="nav-title">Unified Analytics</span>
+                                <span class="nav-subtitle">Cross-dashboard intelligence</span>
+                            </div>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar">AR</div>
+                    <div class="user-details">
+                        <div class="user-name">Al-Raid Analytics</div>
+                        <div class="user-role">Enterprise Account</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="content-header">
+                <div class="header-title">
+                    <h1 id="dashboard-title">Analytics Overview</h1>
+                    <span class="header-breadcrumb" id="header-breadcrumb">Select a dashboard to get started</span>
+                </div>
+                <div class="header-actions">
+                    <div class="status-badge">
+                        <span class="status-dot"></span>
+                        Live Data
+                    </div>
+                    <button class="btn btn-secondary" onclick="refreshDashboard()">
+                        <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                        Refresh
+                    </button>
+                    <button class="btn btn-primary" onclick="openInEngine()">
+                        <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        Open in Engine
+                    </button>
+                </div>
+            </header>
+
+            <div class="dashboard-container">
+                <!-- Welcome State -->
+                <div class="welcome-state" id="welcome-state">
+                    <div class="welcome-icon">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+                    </div>
+                    <h2 class="welcome-title">Al-Raid CORTEX Analytics</h2>
+                    <p class="welcome-subtitle">Real-time business intelligence for the Saudi Premier League. Select a dashboard from the sidebar or choose one below.</p>
+                    <div class="dashboard-cards">
+                        <div class="dashboard-card" onclick="loadDashboard('executive', 13)" style="border: 1px solid rgba(34, 197, 94, 0.3);">
+                            <div class="card-icon" style="background: rgba(34, 197, 94, 0.15); color: #22c55e;">
+                                <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                            </div>
+                            <div class="card-title">Executive Summary</div>
+                            <div class="card-desc">High-level KPIs across all business areas</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('unified', 14)" style="border: 1px solid rgba(168, 85, 247, 0.3);">
+                            <div class="card-icon" style="background: rgba(168, 85, 247, 0.15); color: #a855f7;">
+                                <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                            </div>
+                            <div class="card-title">Unified Analytics</div>
+                            <div class="card-desc">Cross-dashboard intelligence with complex queries</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('revenue', 3)">
+                            <div class="card-icon revenue">
+                                <svg viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                            </div>
+                            <div class="card-title">Revenue Analytics</div>
+                            <div class="card-desc">Sales, purchases, and financial performance</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('engagement', 4)">
+                            <div class="card-icon engagement">
+                                <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            </div>
+                            <div class="card-title">Fan Engagement</div>
+                            <div class="card-desc">User activity and engagement metrics</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('ott', 7)">
+                            <div class="card-icon" style="background: rgba(236, 72, 153, 0.15); color: #ec4899;">
+                                <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                            </div>
+                            <div class="card-title">OTT Streaming</div>
+                            <div class="card-desc">Video streaming and viewer behavior</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('stadium', 8)">
+                            <div class="card-icon" style="background: rgba(249, 115, 22, 0.15); color: #f97316;">
+                                <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                            </div>
+                            <div class="card-title">Stadium & Tickets</div>
+                            <div class="card-desc">Match attendance and ticketing</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('loyalty', 9)">
+                            <div class="card-icon" style="background: rgba(234, 179, 8, 0.15); color: #eab308;">
+                                <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                            </div>
+                            <div class="card-title">Loyalty Program</div>
+                            <div class="card-desc">Member retention and rewards</div>
+                        </div>
+                        <div class="dashboard-card" onclick="loadDashboard('ai-charts', 2)" style="border: 1px solid rgba(139, 92, 246, 0.3);">
+                            <div class="card-icon" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6;">
+                                <svg viewBox="0 0 24 24"><path d="M12 3l1.912 5.813a2 2 0 001.275 1.275L21 12l-5.813 1.912a2 2 0 00-1.275 1.275L12 21l-1.912-5.813a2 2 0 00-1.275-1.275L3 12l5.813-1.912a2 2 0 001.275-1.275L12 3z"/></svg>
+                            </div>
+                            <div class="card-title">AI Generated</div>
+                            <div class="card-desc">Charts created by AI Assistant</div>
+                        </div>
+                    </div>
+                    <p style="margin-top: 24px; font-size: 13px; color: var(--text-muted);">
+                        Plus 4 more dashboards in the sidebar: Social Media, E-Commerce, Fan Demographics, and Operations
+                    </p>
+                </div>
+
+                <!-- Loading Overlay -->
+                <div class="loading-overlay" id="loading-overlay">
+                    <div class="loading-spinner"></div>
+                    <div class="loading-text">Loading dashboard...</div>
+                </div>
+
+                <!-- Dashboard iFrame -->
+                <iframe class="dashboard-frame" id="dashboard-frame" style="display: none;"></iframe>
+            </div>
+        </main>
+    </div>
+
+    <!-- AI Widget -->
+    <script src="ai-widget.js"></script>
+    <script>
+        // Configure AI Widget
+        AIWidget.setDataSource(13);  // SPL-DuckDB
+        AIWidget.setDashboardId(2);  // AI Generated Charts (rename "test" dashboard to this)
+    </script>
+    
+    <script>
+        // Dashboard Configuration - Live IDs from Al-Raid CORTEX
+        const DASHBOARDS = {
+            revenue: {
+                id: 3,
+                title: 'Revenue Analytics',
+                breadcrumb: 'Financial performance and sales metrics'
+            },
+            engagement: {
+                id: 4,
+                title: 'Fan Engagement Hub',
+                breadcrumb: 'User activity and engagement depth analysis'
+            },
+            social: {
+                id: 5,
+                title: 'Social Media Performance',
+                breadcrumb: 'Mentions, sentiment, and campaign analytics'
+            },
+            'ai-charts': {
+                id: 2,
+                title: 'AI Generated Charts',
+                breadcrumb: 'Charts created by AI Assistant'
+            },
+            ott: {
+                id: 7,
+                title: 'OTT Streaming Analytics',
+                breadcrumb: 'Video streaming performance and viewer behavior'
+            },
+            stadium: {
+                id: 8,
+                title: 'Stadium & Ticketing',
+                breadcrumb: 'Match attendance and ticketing analytics'
+            },
+            loyalty: {
+                id: 9,
+                title: 'Loyalty & Retention',
+                breadcrumb: 'Fan loyalty program and retention analytics'
+            },
+            ecommerce: {
+                id: 10,
+                title: 'E-Commerce & Merchandise',
+                breadcrumb: 'Online store and merchandise sales analytics'
+            },
+            demographics: {
+                id: 11,
+                title: 'Fan Demographics',
+                breadcrumb: 'Fan base demographics and behavioral insights'
+            },
+            operations: {
+                id: 12,
+                title: 'Operations Dashboard',
+                breadcrumb: 'Operational metrics and system performance'
+            },
+            executive: {
+                id: 13,
+                title: 'Executive Summary',
+                breadcrumb: 'High-level KPIs across all business areas'
+            },
+            unified: {
+                id: 14,
+                title: 'Unified Analytics Intelligence',
+                breadcrumb: 'Cross-dashboard complex queries and advanced visualizations'
+            }
+        };
+
+        // Base URL for embedded dashboards - UPDATE IF NEEDED
+        const EMBED_BASE_URL = 'http://localhost:3000/embed/dashboard';
+        
+        // Get theme colors from current app to pass to iframe
+        function getThemeParams() {
+            const styles = getComputedStyle(document.documentElement);
+            const params = new URLSearchParams();
+            
+            // Pass the app's color scheme to the embedded dashboard
+            params.set('bg', '#000000');           // Main background (black)
+            params.set('bgSecondary', '#0d0d0d');  // Card/widget background
+            params.set('border', 'rgba(255,255,255,0.08)'); // Border color
+            params.set('text', '#f5f5f7');         // Text color
+            
+            return params.toString();
+        }
+
+        let currentDashboard = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            // Add click handlers to nav links
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    const dashboardKey = e.currentTarget.dataset.dashboard;
+                    const dashboardId = parseInt(e.currentTarget.dataset.id);
+                    loadDashboard(dashboardKey, dashboardId);
+                });
+            });
+        });
+
+        function loadDashboard(key, id) {
+            const dashboard = DASHBOARDS[key];
+            if (!dashboard) return;
+
+            // Update current dashboard
+            currentDashboard = { key, id: id || dashboard.id };
+
+            // Update active nav link
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+                if (link.dataset.dashboard === key) {
+                    link.classList.add('active');
+                }
+            });
+
+            // Update header
+            document.getElementById('dashboard-title').textContent = dashboard.title;
+            document.getElementById('header-breadcrumb').textContent = dashboard.breadcrumb;
+
+            // Hide welcome, show loading
+            document.getElementById('welcome-state').style.display = 'none';
+            document.getElementById('loading-overlay').classList.add('active');
+
+            // Load iframe with theme parameters
+            const frame = document.getElementById('dashboard-frame');
+            const themeParams = getThemeParams();
+            frame.src = `${EMBED_BASE_URL}/${currentDashboard.id}?${themeParams}`;
+            frame.style.display = 'block';
+
+            // Hide loading when iframe loads
+            frame.onload = () => {
+                document.getElementById('loading-overlay').classList.remove('active');
+            };
+
+            // Fallback timeout for loading
+            setTimeout(() => {
+                document.getElementById('loading-overlay').classList.remove('active');
+            }, 5000);
+        }
+
+        function refreshDashboard() {
+            if (!currentDashboard) return;
+            
+            const frame = document.getElementById('dashboard-frame');
+            document.getElementById('loading-overlay').classList.add('active');
+            frame.src = frame.src;
+        }
+
+        function openInEngine() {
+            if (!currentDashboard) {
+                window.open('http://localhost:3000/dashboards', '_blank');
+                return;
+            }
+            window.open(`http://localhost:3000/dashboards/${currentDashboard.id}`, '_blank');
+        }
+    </script>
+</body>
+</html>
+

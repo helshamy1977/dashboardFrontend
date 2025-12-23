@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Engine - Multi-Role Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 16px;
+        }
+
+        .info-banner {
+            background: #f0f4ff;
+            border-left: 4px solid #667eea;
+            padding: 16px 20px;
+            margin: 20px;
+            border-radius: 8px;
+        }
+
+        .info-banner h3 {
+            color: #667eea;
+            margin-bottom: 8px;
+            font-size: 16px;
+        }
+
+        .info-banner p {
+            color: #4a5568;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid #e2e8f0;
+            background: #f8fafc;
+            padding: 0 20px;
+        }
+
+        .tab {
+            padding: 16px 32px;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            font-size: 16px;
+            font-weight: 600;
+            color: #64748b;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .tab:hover {
+            color: #667eea;
+            background: rgba(102, 126, 234, 0.05);
+        }
+
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+        }
+
+        .tab-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            margin-left: 8px;
+            font-size: 11px;
+            border-radius: 12px;
+            font-weight: 600;
+        }
+
+        .badge-ceo {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .badge-manager {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .badge-analyst {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .tab-content {
+            display: none;
+            padding: 0;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .role-info {
+            padding: 20px;
+            background: linear-gradient(to right, #fafbfc, #f1f5f9);
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .role-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .role-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .role-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .ceo-avatar { background: linear-gradient(135deg, #f59e0b, #d97706); }
+        .manager-avatar { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+        .analyst-avatar { background: linear-gradient(135deg, #10b981, #059669); }
+
+        .role-details h2 {
+            font-size: 24px;
+            margin-bottom: 4px;
+        }
+
+        .role-details p {
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .permissions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+        }
+
+        .permission-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: white;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .permission-icon {
+            font-size: 16px;
+        }
+
+        .dashboard-container {
+            position: relative;
+            background: #f8fafc;
+            padding: 20px;
+            min-height: 600px;
+        }
+
+        .loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 600px;
+            gap: 16px;
+        }
+
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 4px solid #e2e8f0;
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #fee;
+            color: #c00;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .dashboard-iframe {
+            width: 100%;
+            height: 700px;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            background: white;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5a67d8;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-secondary {
+            background: white;
+            color: #667eea;
+            border: 2px solid #667eea;
+        }
+
+        .btn-secondary:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .token-info {
+            background: #f8fafc;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .token-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .comparison-note {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 12px 16px;
+            margin: 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #78350f;
+        }
+
+        .comparison-note strong {
+            color: #92400e;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎯 Dashboard Engine - Multi-Role Demo</h1>
+            <p>See how different users experience the same dashboard with role-based permissions</p>
+        </div>
+
+        <div class="info-banner">
+            <h3>💡 How This Demo Works</h3>
+            <p>
+                Each tab represents a different user role with unique permissions. 
+                The Dashboard Engine generates a <strong>signed embed token</strong> for each role with specific permissions. 
+                Change permissions in your engine, click "Refresh Token", and see the changes in real-time!
+            </p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('ceo')">
+                👔 CEO
+                <span class="tab-badge badge-ceo">Full Access</span>
+            </button>
+            <button class="tab" onclick="switchTab('manager')">
+                📊 Sales Manager
+                <span class="tab-badge badge-manager">Limited</span>
+            </button>
+            <button class="tab" onclick="switchTab('analyst')">
+                📈 Data Analyst
+                <span class="tab-badge badge-analyst">Read Only</span>
+            </button>
+        </div>
+
+        <!-- CEO Tab -->
+        <div id="ceo" class="tab-content active">
+            <div class="role-info">
+                <div class="role-header">
+                    <div class="role-title">
+                        <div class="role-avatar ceo-avatar">👔</div>
+                        <div class="role-details">
+                            <h2>Executive (You)</h2>
+                            <p>helshamy@caudex.ai - Full Access</p>
+                        </div>
+                    </div>
+                    <div class="controls">
+                        <button class="btn btn-secondary" onclick="refreshToken('ceo')">
+                            🔄 Refresh Token
+                        </button>
+                    </div>
+                </div>
+                <div class="permissions-grid">
+                    <div class="permission-item">
+                        <span class="permission-icon">✅</span>
+                        <span>View All Dashboards</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">✅</span>
+                        <span>Edit Dashboards</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">✅</span>
+                        <span>All Widgets Visible</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">✅</span>
+                        <span>No Data Filters</span>
+                    </div>
+                </div>
+                <div class="token-info">
+                    <div class="token-status">
+                        <span class="status-dot"></span>
+                        <span id="ceo-token-status">Token Active</span>
+                    </div>
+                    <span id="ceo-token-expiry">Expires in 60 min</span>
+                </div>
+            </div>
+            <div class="dashboard-container">
+                <div id="ceo-loading" class="loading">
+                    <div class="spinner"></div>
+                    <p>Generating CEO embed token...</p>
+                </div>
+                <div id="ceo-error" class="error" style="display: none;"></div>
+                <iframe id="ceo-frame" class="dashboard-iframe" style="display: none;"></iframe>
+            </div>
+        </div>
+
+        <!-- Manager Tab -->
+        <div id="manager" class="tab-content">
+            <div class="role-info">
+                <div class="role-header">
+                    <div class="role-title">
+                        <div class="role-avatar manager-avatar">📊</div>
+                        <div class="role-details">
+                            <h2>Sales Manager (Simulated)</h2>
+                            <p>Limited access to Revenue Analytics</p>
+                        </div>
+                    </div>
+                    <div class="controls">
+                        <button class="btn btn-secondary" onclick="refreshToken('manager')">
+                            🔄 Refresh Token
+                        </button>
+                    </div>
+                </div>
+                <div class="permissions-grid">
+                    <div class="permission-item">
+                        <span class="permission-icon">✅</span>
+                        <span>View Sales Dashboard</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">❌</span>
+                        <span>Cannot Edit</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">⚠️</span>
+                        <span>Widgets 1, 2, 3 Only</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">🔒</span>
+                        <span>EMEA Region Only</span>
+                    </div>
+                </div>
+                <div class="token-info">
+                    <div class="token-status">
+                        <span class="status-dot"></span>
+                        <span id="manager-token-status">Token Active</span>
+                    </div>
+                    <span id="manager-token-expiry">Expires in 60 min</span>
+                </div>
+            </div>
+            <div class="dashboard-container">
+                <div id="manager-loading" class="loading">
+                    <div class="spinner"></div>
+                    <p>Generating Manager embed token...</p>
+                </div>
+                <div id="manager-error" class="error" style="display: none;"></div>
+                <iframe id="manager-frame" class="dashboard-iframe" style="display: none;"></iframe>
+            </div>
+        </div>
+
+        <!-- Analyst Tab -->
+        <div id="analyst" class="tab-content">
+            <div class="role-info">
+                <div class="role-header">
+                    <div class="role-title">
+                        <div class="role-avatar analyst-avatar">📈</div>
+                        <div class="role-details">
+                            <h2>Data Analyst (Simulated)</h2>
+                            <p>Read-only access to Fan Engagement</p>
+                        </div>
+                    </div>
+                    <div class="controls">
+                        <button class="btn btn-secondary" onclick="refreshToken('analyst')">
+                            🔄 Refresh Token
+                        </button>
+                    </div>
+                </div>
+                <div class="permissions-grid">
+                    <div class="permission-item">
+                        <span class="permission-icon">✅</span>
+                        <span>View Basic Metrics</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">❌</span>
+                        <span>Cannot Edit</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">⚠️</span>
+                        <span>Widget 1 Only</span>
+                    </div>
+                    <div class="permission-item">
+                        <span class="permission-icon">🔒</span>
+                        <span>Own Data Only</span>
+                    </div>
+                </div>
+                <div class="token-info">
+                    <div class="token-status">
+                        <span class="status-dot"></span>
+                        <span id="analyst-token-status">Token Active</span>
+                    </div>
+                    <span id="analyst-token-expiry">Expires in 60 min</span>
+                </div>
+            </div>
+            <div class="dashboard-container">
+                <div id="analyst-loading" class="loading">
+                    <div class="spinner"></div>
+                    <p>Generating Analyst embed token...</p>
+                </div>
+                <div id="analyst-error" class="error" style="display: none;"></div>
+                <iframe id="analyst-frame" class="dashboard-iframe" style="display: none;"></iframe>
+            </div>
+        </div>
+
+        <div class="comparison-note">
+            <strong>👉 Try This:</strong> Change role permissions in the Dashboard Engine admin panel, 
+            then click "Refresh Token" in any tab to see the changes applied instantly!
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE = 'http://localhost:8000';
+        const FRONTEND_URL = 'http://localhost:3000';
+        
+        // Real dashboard IDs from your CORTEX Sports Analytics
+        const DASHBOARDS = {
+            executive: 13,  // EXECUTIVE SUMMARY
+            revenue: 3,     // REVENUE ANALYTICS  
+            engagement: 4   // FAN ENGAGEMENT HUB
+        };
+        
+        // You need to get this from your login
+        let AUTH_TOKEN = localStorage.getItem('demo_auth_token') || '';
+
+        // Role configurations
+        const roleConfigs = {
+            ceo: {
+                name: 'CEO (You as helshamy@caudex.ai)',
+                email: 'helshamy@caudex.ai',
+                tokenConfig: {
+                    type: 'dashboard',
+                    name: 'CEO Dashboard Token',
+                    dashboard_id: DASHBOARDS.executive, // Executive Summary
+                    expires_in: 3600,
+                    permissions: {
+                        canView: true,
+                        canEdit: true
+                    }
+                    // No widget restrictions, no row filters
+                }
+            },
+            manager: {
+                name: 'Sales Manager (Simulated)',
+                email: 'manager@sports.com',
+                tokenConfig: {
+                    type: 'dashboard',
+                    name: 'Manager Dashboard Token',
+                    dashboard_id: DASHBOARDS.revenue, // Revenue Analytics
+                    widget_ids: [1, 2, 3], // Only specific widgets
+                    expires_in: 3600,
+                    permissions: {
+                        canView: true,
+                        canEdit: false
+                    },
+                    row_filters: {
+                        region: 'EMEA',
+                        department: 'sales'
+                    }
+                }
+            },
+            analyst: {
+                name: 'Data Analyst (Simulated)',
+                email: 'analyst@sports.com',
+                tokenConfig: {
+                    type: 'dashboard',
+                    name: 'Analyst Dashboard Token',
+                    dashboard_id: DASHBOARDS.engagement, // Fan Engagement Hub
+                    widget_ids: [1], // Very limited widgets
+                    expires_in: 3600,
+                    permissions: {
+                        canView: true,
+                        canEdit: false
+                    },
+                    row_filters: {
+                        user_id: 'analyst-001',
+                        access_level: 'basic'
+                    }
+                }
+            }
+        };
+
+        // Get auth token on load
+        async function getAuthToken() {
+            const email = prompt('Enter your email:', 'helshamy@caudex.ai');
+            const password = prompt('Enter your password:');
+            
+            if (!email || !password) {
+                alert('Authentication required to use this demo');
+                return false;
+            }
+
+            try {
+                console.log('Attempting login to:', `${API_BASE}/api/auth/login`);
+                const response = await fetch(`${API_BASE}/api/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                console.log('Login response status:', response.status);
+                const data = await response.json();
+                console.log('Login response data:', data);
+                
+                if (data.token) {
+                    AUTH_TOKEN = data.token;
+                    localStorage.setItem('demo_auth_token', AUTH_TOKEN);
+                    console.log('✓ Login successful');
+                    return true;
+                } else {
+                    alert(`Login failed: ${data.error || 'No token received'}\n\nCheck browser console for details.`);
+                    return false;
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                alert(`Login failed: ${error.message}\n\nMake sure backend is running on port 8000.`);
+                return false;
+            }
+        }
+
+        // Generate embed token for a role
+        async function generateEmbedToken(role) {
+            const config = roleConfigs[role].tokenConfig;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/embed/token`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${AUTH_TOKEN}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(config)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Failed to generate token: ${response.status}`);
+                }
+
+                const data = await response.json();
+                return data;
+            } catch (error) {
+                console.error(`Error generating ${role} token:`, error);
+                throw error;
+            }
+        }
+
+        // Load dashboard for a role
+        async function loadDashboard(role) {
+            const loadingEl = document.getElementById(`${role}-loading`);
+            const errorEl = document.getElementById(`${role}-error`);
+            const frameEl = document.getElementById(`${role}-frame`);
+            const statusEl = document.getElementById(`${role}-token-status`);
+            const expiryEl = document.getElementById(`${role}-token-expiry`);
+
+            // Show loading
+            loadingEl.style.display = 'flex';
+            errorEl.style.display = 'none';
+            frameEl.style.display = 'none';
+
+            try {
+                // Generate token
+                const tokenData = await generateEmbedToken(role);
+                
+                // Get dashboard ID for this role
+                const dashboardId = roleConfigs[role].tokenConfig.dashboard_id;
+                
+                // Build embed URL
+                const embedUrl = `${FRONTEND_URL}/embed/dashboard/${dashboardId}?token=${tokenData.token}&hideEdit=true&hideFilters=false`;
+                
+                // Load iframe
+                frameEl.src = embedUrl;
+                frameEl.onload = () => {
+                    loadingEl.style.display = 'none';
+                    frameEl.style.display = 'block';
+                };
+
+                // Update status
+                statusEl.textContent = 'Token Active ✓';
+                const expiryDate = new Date(tokenData.expires_at);
+                const minutesUntilExpiry = Math.round((expiryDate - new Date()) / 60000);
+                expiryEl.textContent = `Expires in ${minutesUntilExpiry} min`;
+
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                errorEl.style.display = 'block';
+                errorEl.textContent = `Error: ${error.message}. Please check console for details.`;
+                console.error(`Failed to load ${role} dashboard:`, error);
+            }
+        }
+
+        // Switch tabs
+        function switchTab(role) {
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            event.target.closest('.tab').classList.add('active');
+
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById(role).classList.add('active');
+
+            // Load dashboard if not loaded yet
+            const frame = document.getElementById(`${role}-frame`);
+            if (!frame.src) {
+                loadDashboard(role);
+            }
+        }
+
+        // Refresh token for a role
+        async function refreshToken(role) {
+            const btn = event.target;
+            btn.disabled = true;
+            btn.textContent = '🔄 Refreshing...';
+            
+            await loadDashboard(role);
+            
+            btn.disabled = false;
+            btn.innerHTML = '🔄 Refresh Token';
+        }
+
+        // Initialize on page load
+        window.onload = async () => {
+            // Check if we have auth token
+            if (!AUTH_TOKEN) {
+                const success = await getAuthToken();
+                if (!success) return;
+            }
+
+            // Load initial dashboard (CEO)
+            await loadDashboard('ceo');
+        };
+    </script>
+</body>
+</html>
+

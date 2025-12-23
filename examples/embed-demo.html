@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acme Corp - Analytics Portal</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ===============================================
+       ACME CORP - EXTERNAL APPLICATION DEMO
+       This demonstrates how to embed Dashboard Engine
+       in any external web application
+       =============================================== */
+    
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --sidebar-width: 260px;
+      --topbar-height: 64px;
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --secondary: #0ea5e9;
+      --accent: #f59e0b;
+      --success: #10b981;
+      --danger: #ef4444;
+      --bg-dark: #0f172a;
+      --bg-card: #1e293b;
+      --bg-hover: #334155;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-dark);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ===============================================
+       SIDEBAR
+       =============================================== */
+    .sidebar {
+      width: var(--sidebar-width);
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      z-index: 100;
+      transition: transform 0.3s ease;
+    }
+
+    .sidebar-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: white;
+      box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+    }
+
+    .logo-text {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.5px;
+    }
+
+    .logo-text span {
+      color: var(--primary);
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 16px 12px;
+      overflow-y: auto;
+    }
+
+    .nav-section {
+      margin-bottom: 24px;
+    }
+
+    .nav-section-title {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      padding: 0 12px;
+      margin-bottom: 8px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      cursor: pointer;
+      margin-bottom: 4px;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
+
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(14, 165, 233, 0.1));
+      color: var(--text);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+
+    .nav-item.active .nav-icon {
+      color: var(--primary);
+    }
+
+    .nav-icon {
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--primary);
+      color: white;
+      border-radius: 100px;
+    }
+
+    .nav-badge.warning {
+      background: var(--accent);
+    }
+
+    .sidebar-footer {
+      padding: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .user-profile {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--bg-hover);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .user-profile:hover {
+      background: var(--border);
+    }
+
+    .user-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--danger));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 600;
+      color: white;
+    }
+
+    .user-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .user-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-role {
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    /* ===============================================
+       MAIN CONTENT
+       =============================================== */
+    .main-content {
+      flex: 1;
+      margin-left: var(--sidebar-width);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      height: var(--topbar-height);
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .page-title {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .breadcrumb a {
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .breadcrumb a:hover {
+      color: var(--primary);
+    }
+
+    .breadcrumb-sep {
+      color: var(--text-dim);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .topbar-btn {
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .topbar-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+      border-color: var(--primary);
+    }
+
+    .topbar-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .notification-dot {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 8px;
+      height: 8px;
+      background: var(--danger);
+      border-radius: 50%;
+      border: 2px solid var(--bg-card);
+    }
+
+    .content-area {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+      background: var(--bg-dark);
+    }
+
+    /* ===============================================
+       DASHBOARD EMBED SECTION
+       This is where the magic happens!
+       =============================================== */
+    .embed-section {
+      margin-bottom: 24px;
+    }
+
+    .embed-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .embed-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .embed-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: 100px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--success);
+    }
+
+    .embed-badge svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .embed-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .embed-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: none;
+      font-family: inherit;
+    }
+
+    .embed-btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+
+    .embed-btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .embed-btn-secondary {
+      background: var(--bg-hover);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .embed-btn-secondary:hover {
+      background: var(--border);
+    }
+
+    .embed-btn svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .embed-container {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .embed-frame-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .frame-dots {
+      display: flex;
+      gap: 8px;
+    }
+
+    .frame-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    .frame-dot.red { background: #ef4444; }
+    .frame-dot.yellow { background: #f59e0b; }
+    .frame-dot.green { background: #10b981; }
+
+    .frame-url {
+      flex: 1;
+      margin: 0 16px;
+      padding: 6px 12px;
+      background: var(--bg-dark);
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-dim);
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .frame-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .frame-action {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      border: none;
+      background: var(--bg-hover);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .frame-action:hover {
+      background: var(--primary);
+      color: white;
+    }
+
+    .frame-action svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* THE ACTUAL IFRAME EMBED */
+    .embed-iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+      background: #0a0e14;
+    }
+
+    /* ===============================================
+       CODE SHOWCASE
+       =============================================== */
+    .code-section {
+      margin-top: 24px;
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .code-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .code-title svg {
+      width: 18px;
+      height: 18px;
+      color: var(--accent);
+    }
+
+    .code-container {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .code-tabs {
+      display: flex;
+      background: rgba(0, 0, 0, 0.3);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .code-tab {
+      padding: 10px 16px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border-bottom: 2px solid transparent;
+      font-family: inherit;
+    }
+
+    .code-tab:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .code-tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    .code-content {
+      position: relative;
+    }
+
+    .code-block {
+      padding: 16px;
+      overflow-x: auto;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #c9d1d9;
+    }
+
+    .code-copy {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-hover);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+
+    .code-copy:hover {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+
+    .code-copy svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Syntax highlighting */
+    .hljs-tag { color: #7ee787; }
+    .hljs-attr { color: #79c0ff; }
+    .hljs-string { color: #a5d6ff; }
+    .hljs-comment { color: #8b949e; font-style: italic; }
+    .hljs-keyword { color: #ff7b72; }
+    .hljs-property { color: #d2a8ff; }
+
+    /* ===============================================
+       STATS CARDS
+       =============================================== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      transition: all 0.2s ease;
+    }
+
+    .stat-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 25px rgba(99, 102, 241, 0.15);
+    }
+
+    .stat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .stat-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stat-icon.blue { background: rgba(99, 102, 241, 0.15); color: var(--primary); }
+    .stat-icon.green { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .stat-icon.orange { background: rgba(245, 158, 11, 0.15); color: var(--accent); }
+    .stat-icon.red { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+
+    .stat-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .stat-trend {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .stat-trend.up { color: var(--success); }
+    .stat-trend.down { color: var(--danger); }
+
+    .stat-trend svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* ===============================================
+       RESPONSIVE
+       =============================================== */
+    @media (max-width: 1200px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar {
+        transform: translateX(-100%);
+      }
+
+      .sidebar.open {
+        transform: translateX(0);
+      }
+
+      .main-content {
+        margin-left: 0;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .embed-iframe {
+        height: 400px;
+      }
+    }
+
+    /* ===============================================
+       ANIMATIONS
+       =============================================== */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .loading-pulse {
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in {
+      animation: fadeIn 0.4s ease-out;
+    }
+  </style>
+</head>
+<body>
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <a href="#" class="logo">
+        <div class="logo-icon">A</div>
+        <span class="logo-text">Acme<span>Corp</span></span>
+      </a>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section">
+        <div class="nav-section-title">Main</div>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+              <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+          </span>
+          <span>Home</span>
+        </a>
+        <a href="#" class="nav-item active">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7"/>
+              <rect x="14" y="3" width="7" height="7"/>
+              <rect x="14" y="14" width="7" height="7"/>
+              <rect x="3" y="14" width="7" height="7"/>
+            </svg>
+          </span>
+          <span>Analytics</span>
+          <span class="nav-badge">New</span>
+        </a>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+            </svg>
+          </span>
+          <span>Customers</span>
+        </a>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
+              <line x1="1" y1="10" x2="23" y2="10"/>
+            </svg>
+          </span>
+          <span>Billing</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">Inventory</div>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+              <line x1="12" y1="22.08" x2="12" y2="12"/>
+            </svg>
+          </span>
+          <span>Products</span>
+        </a>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
+              <line x1="3" y1="6" x2="21" y2="6"/>
+              <path d="M16 10a4 4 0 01-8 0"/>
+            </svg>
+          </span>
+          <span>Orders</span>
+          <span class="nav-badge warning">12</span>
+        </a>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+            </svg>
+          </span>
+          <span>Shipments</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">Settings</div>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+            </svg>
+          </span>
+          <span>Settings</span>
+        </a>
+        <a href="#" class="nav-item">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
+              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+          </span>
+          <span>Help Center</span>
+        </a>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-profile">
+        <div class="user-avatar">JD</div>
+        <div class="user-info">
+          <div class="user-name">John Doe</div>
+          <div class="user-role">Administrator</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="breadcrumb">
+          <a href="#">Dashboard</a>
+          <span class="breadcrumb-sep">/</span>
+          <span>Analytics</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button class="topbar-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </button>
+        <button class="topbar-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 01-3.46 0"/>
+          </svg>
+          <span class="notification-dot"></span>
+        </button>
+        <button class="topbar-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTENT AREA -->
+    <div class="content-area">
+      <!-- Stats Cards -->
+      <div class="stats-grid fade-in">
+        <div class="stat-card">
+          <div class="stat-header">
+            <div class="stat-icon blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+              </svg>
+            </div>
+            <span class="stat-trend up">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+              </svg>
+              +12.5%
+            </span>
+          </div>
+          <div class="stat-value">$284,590</div>
+          <div class="stat-label">Total Revenue</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-header">
+            <div class="stat-icon green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+              </svg>
+            </div>
+            <span class="stat-trend up">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+              </svg>
+              +8.2%
+            </span>
+          </div>
+          <div class="stat-value">12,847</div>
+          <div class="stat-label">Active Users</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-header">
+            <div class="stat-icon orange">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
+              </svg>
+            </div>
+            <span class="stat-trend up">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+              </svg>
+              +5.7%
+            </span>
+          </div>
+          <div class="stat-value">3,462</div>
+          <div class="stat-label">Orders Today</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-header">
+            <div class="stat-icon red">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <span class="stat-trend down">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>
+              </svg>
+              -2.4%
+            </span>
+          </div>
+          <div class="stat-value">23</div>
+          <div class="stat-label">Pending Issues</div>
+        </div>
+      </div>
+
+      <!-- EMBEDDED DASHBOARD -->
+      <div class="embed-section fade-in">
+        <div class="embed-header">
+          <div>
+            <h2 class="embed-title">Business Intelligence Dashboard</h2>
+            <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px;">
+              Powered by Dashboard Engine - Real-time analytics embedded in your app
+            </p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 16px;">
+            <div class="embed-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
+                <polyline points="22 4 12 14.01 9 11.01"/>
+              </svg>
+              Live Data
+            </div>
+            <div class="embed-controls">
+              <button class="embed-btn embed-btn-secondary" onclick="refreshDashboard()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+                  <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+                </svg>
+                Refresh
+              </button>
+              <button class="embed-btn embed-btn-primary" onclick="openFullDashboard()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+                Open Full Dashboard
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="embed-container">
+          <div class="embed-frame-header">
+            <div class="frame-dots">
+              <span class="frame-dot red"></span>
+              <span class="frame-dot yellow"></span>
+              <span class="frame-dot green"></span>
+            </div>
+            <div class="frame-url" id="frameUrl">http://localhost:3000/embed/dashboard/1?theme=dark</div>
+            <div class="frame-actions">
+              <button class="frame-action" onclick="toggleTheme()" title="Toggle Theme">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                </svg>
+              </button>
+              <button class="frame-action" onclick="toggleFullscreen()" title="Fullscreen">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          
+          <!-- ========================================
+               THIS IS THE EMBEDDED DASHBOARD IFRAME
+               Copy this line to embed in any app!
+               ======================================== -->
+          <iframe 
+            id="dashboardFrame"
+            class="embed-iframe"
+            src="http://localhost:3000/embed/dashboard/1?theme=dark"
+            title="Dashboard Engine - Embedded Dashboard"
+            allow="fullscreen"
+          ></iframe>
+        </div>
+      </div>
+
+      <!-- CODE EXAMPLES -->
+      <div class="code-section fade-in">
+        <div class="code-header">
+          <div class="code-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+            </svg>
+            Embed Code Examples
+          </div>
+        </div>
+
+        <div class="code-container">
+          <div class="code-tabs">
+            <button class="code-tab active" onclick="showCodeTab('html')">HTML</button>
+            <button class="code-tab" onclick="showCodeTab('react')">React</button>
+            <button class="code-tab" onclick="showCodeTab('vue')">Vue</button>
+            <button class="code-tab" onclick="showCodeTab('token')">With Token</button>
+          </div>
+
+          <div class="code-content">
+            <button class="code-copy" onclick="copyCode()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+              </svg>
+              Copy
+            </button>
+
+            <!-- HTML Example -->
+            <pre class="code-block" id="code-html"><span class="hljs-comment">&lt;!-- Basic Dashboard Embed --&gt;</span>
+<span class="hljs-tag">&lt;iframe</span>
+  <span class="hljs-attr">src</span>=<span class="hljs-string">"https://your-domain.com/embed/dashboard/1?theme=dark"</span>
+  <span class="hljs-attr">width</span>=<span class="hljs-string">"100%"</span>
+  <span class="hljs-attr">height</span>=<span class="hljs-string">"600"</span>
+  <span class="hljs-attr">frameborder</span>=<span class="hljs-string">"0"</span>
+  <span class="hljs-attr">allowfullscreen</span>
+<span class="hljs-tag">&gt;&lt;/iframe&gt;</span>
+
+<span class="hljs-comment">&lt;!-- With Options --&gt;</span>
+<span class="hljs-tag">&lt;iframe</span>
+  <span class="hljs-attr">src</span>=<span class="hljs-string">"https://your-domain.com/embed/dashboard/1?theme=dark&amp;hideFilters=true&amp;hideTitle=true&amp;autoRefresh=60"</span>
+  <span class="hljs-attr">width</span>=<span class="hljs-string">"100%"</span>
+  <span class="hljs-attr">height</span>=<span class="hljs-string">"600"</span>
+  <span class="hljs-attr">frameborder</span>=<span class="hljs-string">"0"</span>
+<span class="hljs-tag">&gt;&lt;/iframe&gt;</span>
+
+<span class="hljs-comment">&lt;!-- Single Widget Embed --&gt;</span>
+<span class="hljs-tag">&lt;iframe</span>
+  <span class="hljs-attr">src</span>=<span class="hljs-string">"https://your-domain.com/embed/widget/7?theme=dark"</span>
+  <span class="hljs-attr">width</span>=<span class="hljs-string">"400"</span>
+  <span class="hljs-attr">height</span>=<span class="hljs-string">"300"</span>
+  <span class="hljs-attr">frameborder</span>=<span class="hljs-string">"0"</span>
+<span class="hljs-tag">&gt;&lt;/iframe&gt;</span></pre>
+
+            <!-- React Example -->
+            <pre class="code-block" id="code-react" style="display: none;"><span class="hljs-comment">// React Component</span>
+<span class="hljs-keyword">import</span> React <span class="hljs-keyword">from</span> <span class="hljs-string">'react'</span>;
+
+<span class="hljs-keyword">function</span> <span class="hljs-property">EmbeddedDashboard</span>({ dashboardId, theme = <span class="hljs-string">'dark'</span>, height = 600 }) {
+  <span class="hljs-keyword">const</span> baseUrl = process.env.REACT_APP_DASHBOARD_URL;
+  
+  <span class="hljs-keyword">return</span> (
+    <span class="hljs-tag">&lt;iframe</span>
+      <span class="hljs-attr">src</span>={<span class="hljs-string">`${baseUrl}/embed/dashboard/${dashboardId}?theme=${theme}`</span>}
+      <span class="hljs-attr">width</span>=<span class="hljs-string">"100%"</span>
+      <span class="hljs-attr">height</span>={height}
+      <span class="hljs-attr">frameBorder</span>=<span class="hljs-string">"0"</span>
+      <span class="hljs-attr">title</span>=<span class="hljs-string">"Dashboard"</span>
+      <span class="hljs-attr">allow</span>=<span class="hljs-string">"fullscreen"</span>
+    <span class="hljs-tag">/&gt;</span>
+  );
+}
+
+<span class="hljs-comment">// Usage</span>
+<span class="hljs-tag">&lt;EmbeddedDashboard</span> <span class="hljs-attr">dashboardId</span>={1} <span class="hljs-attr">theme</span>=<span class="hljs-string">"dark"</span> <span class="hljs-attr">height</span>={700} <span class="hljs-tag">/&gt;</span></pre>
+
+            <!-- Vue Example -->
+            <pre class="code-block" id="code-vue" style="display: none;"><span class="hljs-comment">&lt;!-- Vue Component --&gt;</span>
+<span class="hljs-tag">&lt;template&gt;</span>
+  <span class="hljs-tag">&lt;iframe</span>
+    <span class="hljs-attr">:src</span>=<span class="hljs-string">"embedUrl"</span>
+    <span class="hljs-attr">width</span>=<span class="hljs-string">"100%"</span>
+    <span class="hljs-attr">:height</span>=<span class="hljs-string">"height"</span>
+    <span class="hljs-attr">frameborder</span>=<span class="hljs-string">"0"</span>
+    <span class="hljs-attr">allowfullscreen</span>
+  <span class="hljs-tag">/&gt;</span>
+<span class="hljs-tag">&lt;/template&gt;</span>
+
+<span class="hljs-tag">&lt;script&gt;</span>
+<span class="hljs-keyword">export default</span> {
+  <span class="hljs-property">props</span>: {
+    <span class="hljs-property">dashboardId</span>: { type: Number, required: <span class="hljs-keyword">true</span> },
+    <span class="hljs-property">theme</span>: { type: String, default: <span class="hljs-string">'dark'</span> },
+    <span class="hljs-property">height</span>: { type: Number, default: 600 }
+  },
+  <span class="hljs-property">computed</span>: {
+    <span class="hljs-property">embedUrl</span>() {
+      <span class="hljs-keyword">const</span> base = process.env.VUE_APP_DASHBOARD_URL;
+      <span class="hljs-keyword">return</span> <span class="hljs-string">`${base}/embed/dashboard/${this.dashboardId}?theme=${this.theme}`</span>;
+    }
+  }
+}
+<span class="hljs-tag">&lt;/script&gt;</span></pre>
+
+            <!-- Token Example -->
+            <pre class="code-block" id="code-token" style="display: none;"><span class="hljs-comment">&lt;!-- Token-Based Authentication (for external apps) --&gt;</span>
+
+<span class="hljs-comment">&lt;!-- Step 1: Generate token from your backend --&gt;</span>
+<span class="hljs-tag">&lt;script&gt;</span>
+<span class="hljs-comment">// Server-side: Generate embed token</span>
+<span class="hljs-keyword">const</span> response = <span class="hljs-keyword">await</span> fetch(<span class="hljs-string">'https://dashboard-engine/api/embed/token'</span>, {
+  method: <span class="hljs-string">'POST'</span>,
+  headers: {
+    <span class="hljs-string">'Authorization'</span>: <span class="hljs-string">`Bearer ${apiKey}`</span>,
+    <span class="hljs-string">'Content-Type'</span>: <span class="hljs-string">'application/json'</span>
+  },
+  body: JSON.stringify({
+    type: <span class="hljs-string">'dashboard'</span>,
+    dashboard_id: 1,
+    expires_in: 3600,           <span class="hljs-comment">// 1 hour</span>
+    permissions: { canView: <span class="hljs-keyword">true</span>, canEdit: <span class="hljs-keyword">false</span> },
+    row_filters: { region: <span class="hljs-string">'EMEA'</span> }  <span class="hljs-comment">// Row-level security</span>
+  })
+});
+<span class="hljs-keyword">const</span> { token } = <span class="hljs-keyword">await</span> response.json();
+<span class="hljs-tag">&lt;/script&gt;</span>
+
+<span class="hljs-comment">&lt;!-- Step 2: Use token in iframe --&gt;</span>
+<span class="hljs-tag">&lt;iframe</span>
+  <span class="hljs-attr">src</span>=<span class="hljs-string">`https://your-domain.com/embed/dashboard/1?token=${token}&amp;theme=dark`</span>
+  <span class="hljs-attr">width</span>=<span class="hljs-string">"100%"</span>
+  <span class="hljs-attr">height</span>=<span class="hljs-string">"600"</span>
+  <span class="hljs-attr">frameborder</span>=<span class="hljs-string">"0"</span>
+<span class="hljs-tag">&gt;&lt;/iframe&gt;</span></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Dashboard URL - Change this to your Dashboard Engine URL
+    const DASHBOARD_URL = 'http://localhost:3000';
+    const DASHBOARD_ID = 1;
+    
+    let currentTheme = 'dark';
+
+    // Refresh the embedded dashboard
+    function refreshDashboard() {
+      const frame = document.getElementById('dashboardFrame');
+      frame.src = frame.src;
+    }
+
+    // Open full dashboard in new tab
+    function openFullDashboard() {
+      window.open(`${DASHBOARD_URL}/dashboards/${DASHBOARD_ID}`, '_blank');
+    }
+
+    // Toggle theme
+    function toggleTheme() {
+      currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      const frame = document.getElementById('dashboardFrame');
+      const url = new URL(frame.src);
+      url.searchParams.set('theme', currentTheme);
+      frame.src = url.toString();
+      document.getElementById('frameUrl').textContent = url.toString();
+    }
+
+    // Toggle fullscreen
+    function toggleFullscreen() {
+      const frame = document.getElementById('dashboardFrame');
+      if (frame.requestFullscreen) {
+        frame.requestFullscreen();
+      } else if (frame.webkitRequestFullscreen) {
+        frame.webkitRequestFullscreen();
+      }
+    }
+
+    // Code tab switching
+    function showCodeTab(tab) {
+      // Update tabs
+      document.querySelectorAll('.code-tab').forEach(t => t.classList.remove('active'));
+      event.target.classList.add('active');
+      
+      // Update code blocks
+      document.querySelectorAll('.code-block').forEach(block => {
+        block.style.display = 'none';
+      });
+      document.getElementById('code-' + tab).style.display = 'block';
+    }
+
+    // Copy code to clipboard
+    function copyCode() {
+      const activeBlock = document.querySelector('.code-block[style="display: block;"]') 
+        || document.querySelector('.code-block:not([style*="display: none"])');
+      
+      const text = activeBlock.textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.querySelector('.code-copy');
+        btn.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          Copied!
+        `;
+        btn.style.background = 'var(--success)';
+        btn.style.borderColor = 'var(--success)';
+        
+        setTimeout(() => {
+          btn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+            </svg>
+            Copy
+          `;
+          btn.style.background = '';
+          btn.style.borderColor = '';
+        }, 2000);
+      });
+    }
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      // Set the iframe URL
+      const frame = document.getElementById('dashboardFrame');
+      frame.src = `${DASHBOARD_URL}/embed/dashboard/${DASHBOARD_ID}?theme=${currentTheme}`;
+      document.getElementById('frameUrl').textContent = frame.src;
+    });
+  </script>
+</body>
+</html>
+
+

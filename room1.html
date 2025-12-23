@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Floor Plan Maquette</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-dark: #0a0a0f;
+            --bg-card: #12121a;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #06b6d4;
+            --accent-purple: #8b5cf6;
+            --accent-green: #10b981;
+            --accent-orange: #f59e0b;
+            --accent-pink: #ec4899;
+            --text-primary: #ffffff;
+            --text-secondary: #94a3b8;
+            --border-color: #1e293b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Ambient background effect */
+        .ambient-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .ambient-orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(100px);
+            opacity: 0.3;
+            animation: float 20s ease-in-out infinite;
+        }
+
+        .orb-1 {
+            width: 400px;
+            height: 400px;
+            background: var(--accent-blue);
+            top: -100px;
+            left: -100px;
+        }
+
+        .orb-2 {
+            width: 300px;
+            height: 300px;
+            background: var(--accent-purple);
+            bottom: -50px;
+            right: -50px;
+            animation-delay: -7s;
+        }
+
+        .orb-3 {
+            width: 250px;
+            height: 250px;
+            background: var(--accent-cyan);
+            top: 50%;
+            left: 50%;
+            animation-delay: -14s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(50px, 50px) scale(1.1); }
+            50% { transform: translate(0, 100px) scale(0.9); }
+            75% { transform: translate(-50px, 50px) scale(1.05); }
+        }
+
+        /* Header */
+        .header {
+            position: relative;
+            z-index: 10;
+            padding: 24px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            backdrop-filter: blur(20px);
+            background: rgba(10, 10, 15, 0.8);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 600;
+            font-size: 1.25rem;
+        }
+
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: 500;
+            font-size: 0.875rem;
+            transition: all 0.3s ease;
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-ghost:hover {
+            color: var(--text-primary);
+            border-color: var(--text-secondary);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(59, 130, 246, 0.3);
+        }
+
+        /* Main Layout */
+        .main-container {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            min-height: calc(100vh - 89px);
+        }
+
+        /* Floor Plan Container */
+        .floorplan-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            perspective: 1500px;
+        }
+
+        /* The Maquette */
+        .maquette {
+            position: relative;
+            transform-style: preserve-3d;
+            transform: rotateX(55deg) rotateZ(-45deg);
+            /* JS handles smooth animation via requestAnimationFrame */
+        }
+
+        .maquette:hover {
+            /* Removed transform here - JS controls rotation now */
+        }
+
+        /* Base Platform */
+        .base-platform {
+            position: absolute;
+            width: 620px;
+            height: 420px;
+            background: linear-gradient(145deg, #1a1a24, #0d0d12);
+            border-radius: 12px;
+            transform: translateZ(-30px);
+            box-shadow: 
+                0 50px 100px rgba(0, 0, 0, 0.8),
+                0 30px 60px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .base-platform::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* Grid overlay on base */
+        .base-grid {
+            position: absolute;
+            inset: 0;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 20px 20px;
+            border-radius: 12px;
+        }
+
+        /* Floor Plan SVG Container */
+        .floorplan-svg {
+            position: relative;
+            width: 600px;
+            height: 400px;
+            transform-style: preserve-3d;
+        }
+
+        /* Room Styling */
+        .room {
+            transform-style: preserve-3d;
+            cursor: pointer;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform: translateZ(0);
+        }
+
+        .room-top {
+            fill: #1e293b;
+            stroke: #334155;
+            stroke-width: 2;
+            transition: all 0.5s ease;
+        }
+
+        .room-walls {
+            fill: #0f172a;
+            stroke: #1e293b;
+            stroke-width: 1;
+            transition: all 0.5s ease;
+        }
+
+        /* Room hover states */
+        .room:hover .room-top {
+            fill: #2d3a4f;
+        }
+
+        .room:hover {
+            transform: translateZ(8px);
+        }
+
+        /* ACTIVE ROOM - 3D POP-UP EFFECT */
+        .room.active {
+            transform: translateZ(35px);
+            filter: drop-shadow(0 0 20px var(--room-glow-color, rgba(59, 130, 246, 0.6)));
+            z-index: 100;
+        }
+
+        .room.active .room-top {
+            stroke-width: 3;
+        }
+
+        .room.active .room-walls {
+            opacity: 1;
+        }
+
+        /* Extended walls for active room - taller extrusion */
+        .room.active .room-wall-south {
+            transform: scaleY(2.5) translateY(-8px);
+        }
+
+        .room.active .room-wall-east {
+            transform: scaleX(2.5) translateX(-8px);
+        }
+
+        /* Room type colors */
+        .room[data-type="conference"] {
+            --room-glow-color: rgba(37, 99, 235, 0.7);
+            --room-active-color: #2563eb;
+            --room-active-bright: #3b82f6;
+        }
+        .room[data-type="conference"] .room-top {
+            fill: #1e3a5f;
+        }
+        .room[data-type="conference"]:hover .room-top {
+            fill: #2563eb;
+        }
+        .room[data-type="conference"].active .room-top {
+            fill: #3b82f6;
+            stroke: #60a5fa;
+        }
+        .room[data-type="conference"].active .room-walls {
+            fill: #1e40af;
+        }
+
+        .room[data-type="office"] {
+            --room-glow-color: rgba(13, 148, 136, 0.7);
+            --room-active-color: #0d9488;
+            --room-active-bright: #14b8a6;
+        }
+        .room[data-type="office"] .room-top {
+            fill: #1e3a3a;
+        }
+        .room[data-type="office"]:hover .room-top {
+            fill: #0d9488;
+        }
+        .room[data-type="office"].active .room-top {
+            fill: #14b8a6;
+            stroke: #2dd4bf;
+        }
+        .room[data-type="office"].active .room-walls {
+            fill: #0f766e;
+        }
+
+        .room[data-type="break"] {
+            --room-glow-color: rgba(245, 158, 11, 0.7);
+            --room-active-color: #f59e0b;
+            --room-active-bright: #fbbf24;
+        }
+        .room[data-type="break"] .room-top {
+            fill: #3f2a1e;
+        }
+        .room[data-type="break"]:hover .room-top {
+            fill: #f59e0b;
+        }
+        .room[data-type="break"].active .room-top {
+            fill: #fbbf24;
+            stroke: #fcd34d;
+        }
+        .room[data-type="break"].active .room-walls {
+            fill: #d97706;
+        }
+
+        .room[data-type="reception"] {
+            --room-glow-color: rgba(139, 92, 246, 0.7);
+            --room-active-color: #8b5cf6;
+            --room-active-bright: #a78bfa;
+        }
+        .room[data-type="reception"] .room-top {
+            fill: #3a1e4f;
+        }
+        .room[data-type="reception"]:hover .room-top {
+            fill: #8b5cf6;
+        }
+        .room[data-type="reception"].active .room-top {
+            fill: #a78bfa;
+            stroke: #c4b5fd;
+        }
+        .room[data-type="reception"].active .room-walls {
+            fill: #7c3aed;
+        }
+
+        .room[data-type="server"] {
+            --room-glow-color: rgba(16, 185, 129, 0.7);
+            --room-active-color: #10b981;
+            --room-active-bright: #34d399;
+        }
+        .room[data-type="server"] .room-top {
+            fill: #1e2a1e;
+        }
+        .room[data-type="server"]:hover .room-top {
+            fill: #10b981;
+        }
+        .room[data-type="server"].active .room-top {
+            fill: #34d399;
+            stroke: #6ee7b7;
+        }
+        .room[data-type="server"].active .room-walls {
+            fill: #059669;
+        }
+
+        /* Glow effect for active rooms */
+        .room-glow {
+            position: absolute;
+            border-radius: 4px;
+            opacity: 0;
+            filter: blur(20px);
+            transition: opacity 0.4s ease;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .room.active .room-glow {
+            opacity: 0.6;
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.4; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.05); }
+        }
+
+        /* Shadow beneath elevated rooms */
+        .room-shadow {
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            filter: blur(15px);
+        }
+
+        .room-shadow.active {
+            fill: rgba(0, 0, 0, 0.6);
+            transform: translate(8px, 15px) scale(1.1);
+        }
+
+        /* Light ray effect on active room */
+        .room.active::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at center, rgba(255,255,255,0.15) 0%, transparent 70%);
+            pointer-events: none;
+            animation: light-breathe 2s ease-in-out infinite;
+        }
+
+        @keyframes light-breathe {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+
+        /* Pulsing border on active room */
+        .room.active .room-top {
+            animation: border-pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes border-pulse {
+            0%, 100% { stroke-opacity: 1; }
+            50% { stroke-opacity: 0.6; }
+        }
+
+        /* Room descending animation class */
+        .room.descending {
+            transform: translateZ(0);
+            transition: all 0.4s cubic-bezier(0.6, -0.28, 0.74, 0.05);
+        }
+
+        .room.descending .room-top {
+            transition: all 0.3s ease-out;
+        }
+
+        /* Light beam effect */
+        .light-beam {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .room.active .light-beam {
+            opacity: 1;
+        }
+
+        .light-beam::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 80%;
+            height: 80%;
+            transform: translate(-50%, -50%);
+            background: radial-gradient(ellipse, rgba(255,255,255,0.1) 0%, transparent 70%);
+        }
+
+        /* Room Labels */
+        .room-label {
+            position: absolute;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: rgba(255, 255, 255, 0.5);
+            pointer-events: none;
+            transform: translateZ(25px);
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            white-space: nowrap;
+        }
+
+        .room:hover .room-label {
+            color: rgba(255, 255, 255, 0.8);
+            transform: translateZ(30px);
+        }
+        
+        .room.active .room-label {
+            color: rgba(255, 255, 255, 1);
+            transform: translateZ(50px) scale(1.1);
+            text-shadow: 0 0 20px currentColor, 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        /* Spotlight effect container */
+        .spotlight-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .spotlight {
+            position: absolute;
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 30%, transparent 70%);
+            transform: translate(-50%, -50%);
+            opacity: 0;
+            transition: all 0.5s ease;
+            filter: blur(10px);
+        }
+
+        .spotlight.active {
+            opacity: 1;
+            animation: spotlight-pulse 3s ease-in-out infinite;
+        }
+
+        @keyframes spotlight-pulse {
+            0%, 100% { 
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: translate(-50%, -50%) scale(1.2);
+                opacity: 1;
+            }
+        }
+
+        /* Info Panel */
+        .info-panel {
+            width: 400px;
+            background: var(--bg-card);
+            border-left: 1px solid var(--border-color);
+            padding: 32px;
+            transform: translateX(100%);
+            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .info-panel.open {
+            transform: translateX(0);
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 24px;
+        }
+
+        .room-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .room-subtitle {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+        }
+
+        .close-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .close-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: var(--text-primary);
+        }
+
+        /* Room Preview */
+        .room-preview {
+            position: relative;
+            height: 180px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+        }
+
+        .room-preview-3d {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            perspective: 500px;
+        }
+
+        .preview-room-shape {
+            width: 120px;
+            height: 80px;
+            background: var(--preview-color, var(--accent-blue));
+            border-radius: 8px;
+            transform: rotateX(30deg) rotateY(-20deg);
+            box-shadow: 
+                0 20px 40px rgba(0,0,0,0.4),
+                0 0 60px var(--preview-glow, rgba(59, 130, 246, 0.3));
+            animation: float-preview 3s ease-in-out infinite;
+        }
+
+        @keyframes float-preview {
+            0%, 100% { transform: rotateX(30deg) rotateY(-20deg) translateY(0); }
+            50% { transform: rotateX(30deg) rotateY(-20deg) translateY(-10px); }
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            background: rgba(255,255,255,0.05);
+            border-color: rgba(255,255,255,0.1);
+        }
+
+        .stat-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+            font-size: 1.25rem;
+        }
+
+        .stat-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Availability Section */
+        .section-title {
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+        }
+
+        .availability-slots {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 24px;
+        }
+
+        .time-slot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .time-slot:hover {
+            background: rgba(255,255,255,0.05);
+        }
+
+        .slot-time {
+            font-weight: 500;
+        }
+
+        .slot-status {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: 20px;
+        }
+
+        .slot-status.available {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+
+        .slot-status.booked {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+
+        /* Equipment List */
+        .equipment-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 24px;
+        }
+
+        .equipment-tag {
+            padding: 6px 12px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* Book Button */
+        .book-btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            color: white;
+            font-family: inherit;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .book-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, transparent, rgba(255,255,255,0.2), transparent);
+            transform: translateX(-100%);
+            transition: transform 0.5s ease;
+        }
+
+        .book-btn:hover::before {
+            transform: translateX(100%);
+        }
+
+        .book-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 40px rgba(59, 130, 246, 0.4);
+        }
+
+        /* Legends */
+        .legends {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            display: flex;
+            gap: 20px;
+            z-index: 10;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+        }
+
+        /* Empty State */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .empty-icon {
+            width: 80px;
+            height: 80px;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+            font-size: 2rem;
+        }
+
+        .empty-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .empty-text {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .info-panel {
+                position: fixed;
+                right: 0;
+                top: 0;
+                height: 100vh;
+                z-index: 100;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .maquette {
+                transform: rotateX(55deg) rotateZ(-45deg) scale(0.6);
+            }
+            
+            .info-panel {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Ambient Background -->
+    <div class="ambient-bg">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="ambient-orb orb-3"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7" rx="1"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1"/>
+                </svg>
+            </div>
+            <span>SpaceWare Floor Plan</span>
+        </div>
+        <div class="header-actions">
+            <button class="btn btn-ghost">Export</button>
+            <button class="btn btn-ghost">Settings</button>
+            <button class="btn btn-primary">+ Add Booking</button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Floor Plan Area -->
+        <div class="floorplan-container">
+            <div class="maquette">
+                <!-- Base Platform -->
+                <div class="base-platform">
+                    <div class="base-grid"></div>
+                </div>
+
+                <!-- SVG Floor Plan -->
+                <svg class="floorplan-svg" viewBox="0 0 600 400">
+                    <defs>
+                        <!-- Filters for glow effects -->
+                        <filter id="glow-blue" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur stdDeviation="8" result="coloredBlur"/>
+                            <feMerge>
+                                <feMergeNode in="coloredBlur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                        
+                        <!-- Drop shadow for elevated rooms -->
+                        <filter id="room-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                            <feDropShadow dx="5" dy="10" stdDeviation="8" flood-color="#000" flood-opacity="0.5"/>
+                        </filter>
+
+                        <!-- Inner glow for active rooms -->
+                        <filter id="inner-glow" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/>
+                            <feOffset in="blur" dx="0" dy="0" result="offsetBlur"/>
+                            <feFlood flood-color="white" flood-opacity="0.3" result="glowColor"/>
+                            <feComposite in="glowColor" in2="offsetBlur" operator="in" result="softGlow"/>
+                            <feMerge>
+                                <feMergeNode in="softGlow"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                        
+                        <!-- Gradient for walls -->
+                        <linearGradient id="wall-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" style="stop-color:#1e293b"/>
+                            <stop offset="100%" style="stop-color:#0f172a"/>
+                        </linearGradient>
+
+                        <!-- Animated light pulse -->
+                        <radialGradient id="light-pulse" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" style="stop-color:white;stop-opacity:0.3"/>
+                            <stop offset="100%" style="stop-color:white;stop-opacity:0"/>
+                        </radialGradient>
+                    </defs>
+
+                    <!-- Shadow layer - appears under active room -->
+                    <g class="shadow-layer">
+                        <ellipse class="room-shadow" data-for="reception" cx="100" cy="260" rx="90" ry="50" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="conf-a" cx="300" cy="140" rx="90" ry="50" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="conf-b" cx="490" cy="140" rx="80" ry="50" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="office-1" cx="60" cy="130" rx="50" ry="40" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="office-2" cx="160" cy="130" rx="50" ry="40" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="break" cx="300" cy="300" rx="90" ry="50" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="server" cx="460" cy="300" rx="50" ry="50" fill="rgba(0,0,0,0)" />
+                        <ellipse class="room-shadow" data-for="storage" cx="550" cy="300" rx="40" ry="50" fill="rgba(0,0,0,0)" />
+                    </g>
+
+                    <!-- Room: Reception (Large room at entrance) -->
+                    <g class="room" data-room="reception" data-type="reception">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="20,300 20,320 180,320 180,300"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="180,180 200,180 200,320 180,300"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="20" y="180" width="160" height="120" rx="4"/>
+                    </g>
+
+                    <!-- Room: Conference Room A -->
+                    <g class="room" data-room="conf-a" data-type="conference">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="220,180 220,200 380,200 380,180"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="380,60 400,60 400,200 380,180"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="220" y="60" width="160" height="120" rx="4"/>
+                    </g>
+
+                    <!-- Room: Conference Room B -->
+                    <g class="room" data-room="conf-b" data-type="conference">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="420,180 420,200 560,200 560,180"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="560,60 580,60 580,200 560,180"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="420" y="60" width="140" height="120" rx="4"/>
+                    </g>
+
+                    <!-- Room: Office 1 -->
+                    <g class="room" data-room="office-1" data-type="office">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="20,160 20,180 100,180 100,160"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="100,60 120,60 120,180 100,160"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="20" y="60" width="80" height="100" rx="4"/>
+                    </g>
+
+                    <!-- Room: Office 2 -->
+                    <g class="room" data-room="office-2" data-type="office">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="120,160 120,180 200,180 200,160"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="200,60 220,60 220,180 200,160"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="120" y="60" width="80" height="100" rx="4"/>
+                    </g>
+
+                    <!-- Room: Break Room -->
+                    <g class="room" data-room="break" data-type="break">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="220,340 220,360 380,360 380,340"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="380,220 400,220 400,360 380,340"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="220" y="220" width="160" height="120" rx="4"/>
+                    </g>
+
+                    <!-- Room: Server Room -->
+                    <g class="room" data-room="server" data-type="server">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="420,340 420,360 500,360 500,340"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="500,220 520,220 520,360 500,340"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="420" y="220" width="80" height="120" rx="4"/>
+                    </g>
+
+                    <!-- Room: Storage -->
+                    <g class="room" data-room="storage" data-type="office">
+                        <!-- South wall -->
+                        <polygon class="room-walls" points="520,340 520,360 580,360 580,340"/>
+                        <!-- East wall -->
+                        <polygon class="room-walls" points="560,220 580,220 580,360 560,340"/>
+                        <!-- Room top surface -->
+                        <rect class="room-top" x="520" y="220" width="60" height="120" rx="4"/>
+                    </g>
+
+                    <!-- Hallway/Corridor (lighter shade, non-clickable) -->
+                    <rect fill="#151c2c" x="200" y="180" width="20" height="40" rx="2"/>
+                    <rect fill="#151c2c" x="200" y="160" width="220" height="20" rx="2"/>
+                    <rect fill="#151c2c" x="400" y="180" width="20" height="40" rx="2"/>
+                    <rect fill="#151c2c" x="180" y="300" width="240" height="20" rx="2"/>
+                </svg>
+
+                <!-- Room Labels (positioned absolutely over the SVG) -->
+                <div class="room-label" data-for="reception" style="left: 60px; top: 230px;">Reception</div>
+                <div class="room-label" data-for="conf-a" style="left: 260px; top: 110px;">Conf Room A</div>
+                <div class="room-label" data-for="conf-b" style="left: 455px; top: 110px;">Conf Room B</div>
+                <div class="room-label" data-for="office-1" style="left: 35px; top: 100px;">Office 1</div>
+                <div class="room-label" data-for="office-2" style="left: 135px; top: 100px;">Office 2</div>
+                <div class="room-label" data-for="break" style="left: 265px; top: 270px;">Break Room</div>
+                <div class="room-label" data-for="server" style="left: 430px; top: 270px;">Server</div>
+                <div class="room-label" data-for="storage" style="left: 525px; top: 270px;">Storage</div>
+
+                <!-- Spotlight effect -->
+                <div class="spotlight-container">
+                    <div class="spotlight" id="spotlight"></div>
+                </div>
+            </div>
+
+            <!-- Legends -->
+            <div class="legends">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #2563eb;"></div>
+                    <span>Conference</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #0d9488;"></div>
+                    <span>Office</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #f59e0b;"></div>
+                    <span>Break Room</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #8b5cf6;"></div>
+                    <span>Reception</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #10b981;"></div>
+                    <span>Server/Utility</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info Panel -->
+        <aside class="info-panel" id="infoPanel">
+            <div class="empty-state" id="emptyState">
+                <div class="empty-icon">🏢</div>
+                <h3 class="empty-title">Select a Room</h3>
+                <p class="empty-text">Click on any room in the floor plan to view details and manage bookings</p>
+            </div>
+
+            <div id="roomDetails" style="display: none;">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="room-title" id="roomTitle">Conference Room A</h2>
+                        <p class="room-subtitle" id="roomSubtitle">3rd Floor • West Wing</p>
+                    </div>
+                    <button class="close-btn" id="closePanel">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Room 3D Preview -->
+                <div class="room-preview">
+                    <div class="room-preview-3d">
+                        <div class="preview-room-shape" id="previewShape"></div>
+                    </div>
+                </div>
+
+                <!-- Stats -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: rgba(59, 130, 246, 0.2);">👥</div>
+                        <div class="stat-value" id="statCapacity">12</div>
+                        <div class="stat-label">Capacity</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: rgba(16, 185, 129, 0.2);">📐</div>
+                        <div class="stat-value" id="statArea">45m²</div>
+                        <div class="stat-label">Area</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: rgba(245, 158, 11, 0.2);">📊</div>
+                        <div class="stat-value" id="statUsage">78%</div>
+                        <div class="stat-label">Usage Today</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: rgba(139, 92, 246, 0.2);">⭐</div>
+                        <div class="stat-value" id="statRating">4.8</div>
+                        <div class="stat-label">Rating</div>
+                    </div>
+                </div>
+
+                <!-- Availability -->
+                <h4 class="section-title">Today's Availability</h4>
+                <div class="availability-slots" id="availabilitySlots">
+                    <!-- Slots will be populated by JS -->
+                </div>
+
+                <!-- Equipment -->
+                <h4 class="section-title">Equipment & Amenities</h4>
+                <div class="equipment-list" id="equipmentList">
+                    <!-- Equipment tags will be populated by JS -->
+                </div>
+
+                <!-- Book Button -->
+                <button class="book-btn" id="bookBtn">
+                    Book This Room
+                </button>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // Room Data
+        const roomData = {
+            'reception': {
+                name: 'Reception Area',
+                subtitle: 'Ground Floor • Main Entrance',
+                type: 'reception',
+                capacity: 20,
+                area: '65m²',
+                usage: 92,
+                rating: 4.9,
+                color: '#8b5cf6',
+                spotlightPos: { x: 100, y: 240 },
+                equipment: ['Waiting Chairs', 'Reception Desk', 'Digital Signage', 'Security System', 'Visitor Check-in'],
+                slots: [
+                    { time: '08:00 - 10:00', status: 'available' },
+                    { time: '10:00 - 12:00', status: 'booked' },
+                    { time: '14:00 - 16:00', status: 'available' },
+                    { time: '16:00 - 18:00', status: 'available' }
+                ]
+            },
+            'conf-a': {
+                name: 'Conference Room A',
+                subtitle: '1st Floor • East Wing',
+                type: 'conference',
+                capacity: 12,
+                area: '45m²',
+                usage: 78,
+                rating: 4.8,
+                color: '#2563eb',
+                spotlightPos: { x: 300, y: 120 },
+                equipment: ['4K Display', 'Video Conference', 'Whiteboard', 'Wireless Presenter', 'Sound System'],
+                slots: [
+                    { time: '09:00 - 11:00', status: 'booked' },
+                    { time: '11:00 - 13:00', status: 'available' },
+                    { time: '14:00 - 16:00', status: 'booked' },
+                    { time: '16:00 - 18:00', status: 'available' }
+                ]
+            },
+            'conf-b': {
+                name: 'Conference Room B',
+                subtitle: '1st Floor • West Wing',
+                type: 'conference',
+                capacity: 8,
+                area: '35m²',
+                usage: 65,
+                rating: 4.6,
+                color: '#2563eb',
+                spotlightPos: { x: 490, y: 120 },
+                equipment: ['4K Display', 'Video Conference', 'Smart Board', 'Wireless Presenter'],
+                slots: [
+                    { time: '08:00 - 10:00', status: 'available' },
+                    { time: '10:00 - 12:00', status: 'available' },
+                    { time: '13:00 - 15:00', status: 'booked' },
+                    { time: '15:00 - 17:00', status: 'available' }
+                ]
+            },
+            'office-1': {
+                name: 'Private Office 1',
+                subtitle: '1st Floor • North Wing',
+                type: 'office',
+                capacity: 2,
+                area: '18m²',
+                usage: 45,
+                rating: 4.7,
+                color: '#0d9488',
+                spotlightPos: { x: 60, y: 110 },
+                equipment: ['Standing Desk', 'Monitor', 'Phone', 'Air Conditioning'],
+                slots: [
+                    { time: '08:00 - 12:00', status: 'booked' },
+                    { time: '12:00 - 14:00', status: 'available' },
+                    { time: '14:00 - 18:00', status: 'available' }
+                ]
+            },
+            'office-2': {
+                name: 'Private Office 2',
+                subtitle: '1st Floor • North Wing',
+                type: 'office',
+                capacity: 2,
+                area: '18m²',
+                usage: 52,
+                rating: 4.5,
+                color: '#0d9488',
+                spotlightPos: { x: 160, y: 110 },
+                equipment: ['Standing Desk', 'Dual Monitor', 'Phone', 'Mini Fridge'],
+                slots: [
+                    { time: '08:00 - 10:00', status: 'available' },
+                    { time: '10:00 - 14:00', status: 'booked' },
+                    { time: '14:00 - 18:00', status: 'available' }
+                ]
+            },
+            'break': {
+                name: 'Break Room',
+                subtitle: '1st Floor • Central',
+                type: 'break',
+                capacity: 15,
+                area: '55m²',
+                usage: 88,
+                rating: 4.9,
+                color: '#f59e0b',
+                spotlightPos: { x: 300, y: 280 },
+                equipment: ['Coffee Machine', 'Microwave', 'Refrigerator', 'Vending Machine', 'TV', 'Lounge Seating'],
+                slots: [
+                    { time: '07:00 - 09:00', status: 'available' },
+                    { time: '12:00 - 14:00', status: 'booked' },
+                    { time: '15:00 - 16:00', status: 'available' },
+                    { time: '17:00 - 19:00', status: 'available' }
+                ]
+            },
+            'server': {
+                name: 'Server Room',
+                subtitle: 'Basement • Restricted Area',
+                type: 'server',
+                capacity: 3,
+                area: '25m²',
+                usage: 12,
+                rating: 4.2,
+                color: '#10b981',
+                spotlightPos: { x: 460, y: 280 },
+                equipment: ['Server Racks', 'UPS', 'Climate Control', 'Fire Suppression', 'Biometric Access'],
+                slots: [
+                    { time: 'Restricted Access', status: 'booked' }
+                ]
+            },
+            'storage': {
+                name: 'Storage Room',
+                subtitle: 'Basement • Utility Area',
+                type: 'office',
+                capacity: 2,
+                area: '15m²',
+                usage: 8,
+                rating: 3.8,
+                color: '#0d9488',
+                spotlightPos: { x: 550, y: 280 },
+                equipment: ['Shelving Units', 'Climate Control', 'Inventory System'],
+                slots: [
+                    { time: '08:00 - 17:00', status: 'available' }
+                ]
+            }
+        };
+
+        // Spotlight element
+        const spotlight = document.getElementById('spotlight');
+
+        // DOM Elements
+        const rooms = document.querySelectorAll('.room');
+        const roomShadows = document.querySelectorAll('.room-shadow');
+        const infoPanel = document.getElementById('infoPanel');
+        const emptyState = document.getElementById('emptyState');
+        const roomDetails = document.getElementById('roomDetails');
+        const closeBtn = document.getElementById('closePanel');
+
+        // Current selected room
+        let selectedRoom = null;
+        let selectedShadow = null;
+
+        // Handle room click
+        rooms.forEach(room => {
+            room.addEventListener('click', () => {
+                const roomId = room.dataset.room;
+                selectRoom(roomId, room);
+            });
+
+            // Add hover sound effect (optional visual enhancement)
+            room.addEventListener('mouseenter', () => {
+                if (!room.classList.contains('active')) {
+                    room.style.filter = 'brightness(1.1)';
+                }
+            });
+
+            room.addEventListener('mouseleave', () => {
+                if (!room.classList.contains('active')) {
+                    room.style.filter = '';
+                }
+            });
+        });
+
+        // Select a room with 3D depth transition
+        function selectRoom(roomId, roomElement) {
+            // If clicking the same room, do nothing
+            if (selectedRoom === roomElement) return;
+
+            const data = roomData[roomId];
+
+            // Descend previous room with animation
+            if (selectedRoom) {
+                const prevRoom = selectedRoom;
+                const prevShadow = selectedShadow;
+                
+                // Add descending class for smooth exit
+                prevRoom.classList.add('descending');
+                prevRoom.classList.remove('active');
+                prevRoom.style.filter = '';
+                
+                if (prevShadow) {
+                    prevShadow.classList.remove('active');
+                }
+                
+                // Clean up descending class after animation
+                setTimeout(() => {
+                    prevRoom.classList.remove('descending');
+                }, 400);
+            }
+
+            // Set new active room
+            selectedRoom = roomElement;
+            
+            // Find corresponding shadow
+            selectedShadow = document.querySelector(`.room-shadow[data-for="${roomId}"]`);
+            
+            // Position and activate spotlight
+            if (data && data.spotlightPos) {
+                spotlight.style.left = data.spotlightPos.x + 'px';
+                spotlight.style.top = data.spotlightPos.y + 'px';
+                spotlight.style.background = `radial-gradient(circle, ${data.color}44 0%, ${data.color}22 30%, transparent 70%)`;
+            }
+            
+            // Small delay for dramatic effect - let old room start descending first
+            setTimeout(() => {
+                selectedRoom.classList.add('active');
+                selectedRoom.style.filter = ''; // Let CSS handle the glow
+                
+                if (selectedShadow) {
+                    selectedShadow.classList.add('active');
+                }
+                
+                spotlight.classList.add('active');
+            }, 100);
+
+            // Show panel
+            showRoomDetails(roomId);
+        }
+
+        // Deselect room (when closing panel)
+        function deselectRoom() {
+            if (selectedRoom) {
+                selectedRoom.classList.add('descending');
+                selectedRoom.classList.remove('active');
+                selectedRoom.style.filter = '';
+                
+                if (selectedShadow) {
+                    selectedShadow.classList.remove('active');
+                }
+                
+                spotlight.classList.remove('active');
+                
+                setTimeout(() => {
+                    if (selectedRoom) {
+                        selectedRoom.classList.remove('descending');
+                    }
+                }, 400);
+                
+                selectedRoom = null;
+                selectedShadow = null;
+            }
+        }
+
+        // Show room details in panel
+        function showRoomDetails(roomId) {
+            const data = roomData[roomId];
+            if (!data) return;
+
+            // Hide empty state, show details
+            emptyState.style.display = 'none';
+            roomDetails.style.display = 'block';
+            infoPanel.classList.add('open');
+
+            // Update content
+            document.getElementById('roomTitle').textContent = data.name;
+            document.getElementById('roomSubtitle').textContent = data.subtitle;
+            document.getElementById('statCapacity').textContent = data.capacity;
+            document.getElementById('statArea').textContent = data.area;
+            document.getElementById('statUsage').textContent = data.usage + '%';
+            document.getElementById('statRating').textContent = data.rating;
+
+            // Update preview color
+            const previewShape = document.getElementById('previewShape');
+            previewShape.style.setProperty('--preview-color', data.color);
+            previewShape.style.setProperty('--preview-glow', data.color + '66');
+
+            // Update availability slots
+            const slotsContainer = document.getElementById('availabilitySlots');
+            slotsContainer.innerHTML = data.slots.map(slot => `
+                <div class="time-slot">
+                    <span class="slot-time">${slot.time}</span>
+                    <span class="slot-status ${slot.status}">${slot.status === 'available' ? 'Available' : 'Booked'}</span>
+                </div>
+            `).join('');
+
+            // Update equipment
+            const equipmentContainer = document.getElementById('equipmentList');
+            equipmentContainer.innerHTML = data.equipment.map(item => `
+                <span class="equipment-tag">
+                    <span>✓</span>
+                    ${item}
+                </span>
+            `).join('');
+        }
+
+        // Close panel
+        closeBtn.addEventListener('click', () => {
+            infoPanel.classList.remove('open');
+            deselectRoom();
+            
+            setTimeout(() => {
+                emptyState.style.display = 'flex';
+                roomDetails.style.display = 'none';
+            }, 300);
+        });
+
+        // Book button
+        document.getElementById('bookBtn').addEventListener('click', () => {
+            const roomName = document.getElementById('roomTitle').textContent;
+            alert(`Booking form for "${roomName}" would open here.\n\nIn a real implementation, this would show a calendar picker and booking form.`);
+        });
+
+        // Initialize - open panel but show empty state
+        infoPanel.classList.add('open');
+
+        // Add keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeBtn.click();
+            }
+        });
+
+        // Enhanced 3D rotation following mouse movement
+        const maquette = document.querySelector('.maquette');
+        const floorplanContainer = document.querySelector('.floorplan-container');
+        
+        // Rotation settings
+        const rotationConfig = {
+            baseRotateX: 55,      // Base tilt angle
+            baseRotateZ: -45,     // Base rotation angle
+            maxRotateX: 25,       // How much X rotation responds to mouse (degrees)
+            maxRotateZ: 25,       // How much Z rotation responds to mouse (degrees)
+            maxRotateY: 15,       // Y rotation for extra depth
+            smoothing: 0.08,      // Smoothing factor (lower = smoother but slower)
+            returnSpeed: 0.05    // Speed of return to center when mouse leaves
+        };
+
+        // Current and target rotation values
+        let currentRotation = { x: rotationConfig.baseRotateX, y: 0, z: rotationConfig.baseRotateZ };
+        let targetRotation = { x: rotationConfig.baseRotateX, y: 0, z: rotationConfig.baseRotateZ };
+        let isMouseOver = false;
+        let animationId = null;
+
+        // Smooth animation loop
+        function animateRotation() {
+            // Lerp towards target
+            const smoothing = isMouseOver ? rotationConfig.smoothing : rotationConfig.returnSpeed;
+            
+            currentRotation.x += (targetRotation.x - currentRotation.x) * smoothing;
+            currentRotation.y += (targetRotation.y - currentRotation.y) * smoothing;
+            currentRotation.z += (targetRotation.z - currentRotation.z) * smoothing;
+
+            // Apply transform
+            maquette.style.transform = `
+                rotateX(${currentRotation.x}deg) 
+                rotateY(${currentRotation.y}deg) 
+                rotateZ(${currentRotation.z}deg)
+            `;
+
+            animationId = requestAnimationFrame(animateRotation);
+        }
+
+        // Start animation loop
+        animateRotation();
+
+        // Mouse move handler - works across entire viewport for better feel
+        document.addEventListener('mousemove', (e) => {
+            if (!isMouseOver) return;
+            
+            const rect = floorplanContainer.getBoundingClientRect();
+            
+            // Calculate position relative to container center (-0.5 to 0.5)
+            const x = (e.clientX - rect.left) / rect.width - 0.5;
+            const y = (e.clientY - rect.top) / rect.height - 0.5;
+            
+            // Set target rotations
+            targetRotation.x = rotationConfig.baseRotateX - (y * rotationConfig.maxRotateX);
+            targetRotation.y = x * rotationConfig.maxRotateY;
+            targetRotation.z = rotationConfig.baseRotateZ + (x * rotationConfig.maxRotateZ);
+        });
+
+        floorplanContainer.addEventListener('mouseenter', () => {
+            isMouseOver = true;
+        });
+
+        floorplanContainer.addEventListener('mouseleave', () => {
+            isMouseOver = false;
+            // Return to default position
+            targetRotation.x = rotationConfig.baseRotateX;
+            targetRotation.y = 0;
+            targetRotation.z = rotationConfig.baseRotateZ;
+        });
+
+        // Touch support for mobile
+        floorplanContainer.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const rect = floorplanContainer.getBoundingClientRect();
+            
+            const x = (touch.clientX - rect.left) / rect.width - 0.5;
+            const y = (touch.clientY - rect.top) / rect.height - 0.5;
+            
+            targetRotation.x = rotationConfig.baseRotateX - (y * rotationConfig.maxRotateX);
+            targetRotation.y = x * rotationConfig.maxRotateY;
+            targetRotation.z = rotationConfig.baseRotateZ + (x * rotationConfig.maxRotateZ);
+        }, { passive: false });
+
+        floorplanContainer.addEventListener('touchstart', () => {
+            isMouseOver = true;
+        });
+
+        floorplanContainer.addEventListener('touchend', () => {
+            isMouseOver = false;
+            targetRotation.x = rotationConfig.baseRotateX;
+            targetRotation.y = 0;
+            targetRotation.z = rotationConfig.baseRotateZ;
+        });
+    </script>
+</body>
+</html>

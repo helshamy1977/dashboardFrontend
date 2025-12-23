@@ -1,0 +1,1169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Query Builder – Visual / Schema / SQL</title>
+  <style>
+    :root{
+      --bg:#f6f8fb;
+      --panel:#ffffff;
+      --muted:#6b7280;
+      --text:#111827;
+      --border:#e6eaf0;
+      --border2:#eef2f7;
+      --shadow: 0 10px 25px rgba(17,24,39,.08);
+      --shadow2: 0 2px 10px rgba(17,24,39,.06);
+      --brand:#2563eb;
+      --brand2:#1d4ed8;
+      --ok:#16a34a;
+      --warn:#f59e0b;
+      --danger:#ef4444;
+      --radius:14px;
+      --radius2:10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family:var(--sans);
+      color:var(--text);
+      background:var(--bg);
+    }
+
+    /* App shell */
+    .app{
+      display:grid;
+      grid-template-columns: 260px 1fr;
+      min-height:100vh;
+    }
+
+    /* Sidebar */
+    .sidebar{
+      background: #fff;
+      border-right: 1px solid var(--border);
+      padding:18px 14px;
+      position:sticky;
+      top:0;
+      height:100vh;
+      overflow:auto;
+    }
+    .brand{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 10px 14px;
+      border-bottom:1px solid var(--border2);
+      margin-bottom:14px;
+    }
+    .logo{
+      width:34px;height:34px;border-radius:10px;
+      background:linear-gradient(135deg, #ff7a18, #af002d 55%, #319197);
+      box-shadow: var(--shadow2);
+    }
+    .brand .title{
+      font-weight:700;
+      line-height:1.1;
+    }
+    .brand .subtitle{
+      font-size:12px;color:var(--muted);margin-top:2px;
+    }
+
+    .navSection{ margin-top:14px; }
+    .navSection h4{
+      margin:14px 10px 8px;
+      font-size:11px;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+      color:#94a3b8;
+    }
+    .nav a{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 10px;
+      border-radius:10px;
+      color:#0f172a;
+      text-decoration:none;
+      font-weight:600;
+      font-size:13px;
+    }
+    .nav a:hover{ background:#f3f6fb; }
+    .nav a.active{
+      background:#eef4ff;
+      color:#1d4ed8;
+      border:1px solid #dbeafe;
+    }
+    .dot{
+      width:8px;height:8px;border-radius:50%;
+      background:#cbd5e1;
+    }
+    .nav a.active .dot{ background:var(--brand); }
+
+    /* Main */
+    .main{
+      display:flex;
+      flex-direction:column;
+      min-width:0;
+    }
+
+    .topbar{
+      position:sticky;
+      top:0;
+      z-index:10;
+      background:rgba(246,248,251,.85);
+      backdrop-filter: blur(8px);
+      border-bottom:1px solid var(--border);
+    }
+    .topbarInner{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:14px 18px;
+      gap:12px;
+    }
+    .pageTitle{
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+      min-width:0;
+    }
+    .pageTitle h1{
+      margin:0;
+      font-size:18px;
+      letter-spacing:-.01em;
+    }
+    .pageTitle p{
+      margin:0;
+      font-size:12px;
+      color:var(--muted);
+    }
+
+    .rightTools{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      flex-wrap:wrap;
+      justify-content:flex-end;
+    }
+    .chip{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:7px 10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:#fff;
+      font-size:12px;
+      color:#0f172a;
+      box-shadow:var(--shadow2);
+    }
+    .chip .pill{
+      width:8px;height:8px;border-radius:50%;
+      background:var(--ok);
+      box-shadow:0 0 0 4px rgba(22,163,74,.12);
+    }
+    .btn{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+      padding:9px 12px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#fff;
+      cursor:pointer;
+      font-weight:700;
+      font-size:13px;
+      color:#0f172a;
+      box-shadow:var(--shadow2);
+      user-select:none;
+    }
+    .btn:hover{ background:#f8fafc; }
+    .btn.primary{
+      background:var(--brand);
+      border-color:var(--brand);
+      color:#fff;
+      box-shadow:0 10px 18px rgba(37,99,235,.22);
+    }
+    .btn.primary:hover{ background:var(--brand2); }
+    .btn.ghost{
+      background:transparent;
+      box-shadow:none;
+    }
+
+    /* Tabs */
+    .tabs{
+      display:flex;
+      gap:8px;
+      padding:12px 18px 0;
+    }
+    .tab{
+      padding:10px 12px;
+      border:1px solid var(--border);
+      background:#fff;
+      border-radius:12px 12px 0 0;
+      font-size:13px;
+      font-weight:800;
+      color:#334155;
+      cursor:pointer;
+      box-shadow:var(--shadow2);
+      border-bottom:none;
+    }
+    .tab.active{
+      color:#0f172a;
+      background:var(--panel);
+      position:relative;
+      top:1px;
+    }
+
+    /* Panel area */
+    .content{
+      padding:0 18px 90px;
+      min-width:0;
+    }
+    .panel{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:0 var(--radius) var(--radius) var(--radius);
+      box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+
+    /* Visual Builder layout */
+    .visualLayout{
+      display:grid;
+      grid-template-columns: 320px 1fr;
+      min-height: 620px;
+      min-width:0;
+    }
+    .leftRail{
+      border-right:1px solid var(--border);
+      background:linear-gradient(180deg,#ffffff, #fbfcff);
+      padding:14px;
+      min-width:0;
+    }
+    .railHeader{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+      margin-bottom:12px;
+    }
+    .railHeader .h{
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+      min-width:0;
+    }
+    .railHeader .h strong{ font-size:13px; }
+    .railHeader .h span{ font-size:12px;color:var(--muted); }
+    .select{
+      width:100%;
+      padding:10px 11px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#fff;
+      font-weight:650;
+      font-size:13px;
+      outline:none;
+    }
+    .search{
+      margin-top:10px;
+      position:relative;
+    }
+    .search input{
+      width:100%;
+      padding:10px 11px 10px 36px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      outline:none;
+      font-size:13px;
+    }
+    .search .icon{
+      position:absolute;
+      left:11px;
+      top:50%;
+      transform:translateY(-50%);
+      font-size:13px;
+      color:#94a3b8;
+    }
+    .catalogs{
+      margin-top:12px;
+      border:1px solid var(--border);
+      border-radius:12px;
+      overflow:hidden;
+      background:#fff;
+    }
+    .catalogs .head{
+      display:flex;
+      justify-content:space-between;
+      padding:10px 12px;
+      border-bottom:1px solid var(--border2);
+      font-size:12px;
+      font-weight:800;
+      color:#334155;
+      background:#f8fafc;
+    }
+    .tree{
+      max-height:420px;
+      overflow:auto;
+      padding:8px;
+    }
+    .tree .group{
+      margin:8px 0;
+      padding:8px;
+      border-radius:12px;
+      border:1px solid #eef2f7;
+      background:#fff;
+    }
+    .tree .groupTitle{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:6px;
+    }
+    .badge{
+      font-size:11px;
+      font-weight:800;
+      color:#0f172a;
+      background:#eef2ff;
+      border:1px solid #e0e7ff;
+      padding:4px 8px;
+      border-radius:999px;
+    }
+    .tableItem{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding:8px 10px;
+      border-radius:10px;
+      cursor:pointer;
+      color:#0f172a;
+      font-size:13px;
+      font-weight:650;
+    }
+    .tableItem:hover{ background:#f3f6fb; }
+    .tableItem.active{
+      background:#eef4ff;
+      border:1px solid #dbeafe;
+    }
+    .tableItem small{
+      color:#64748b;
+      font-weight:700;
+    }
+
+    .builderCanvas{
+      padding:18px;
+      min-width:0;
+    }
+
+    /* Step blocks */
+    .stepGrid{
+      display:grid;
+      gap:12px;
+      grid-template-columns: 1fr;
+    }
+    .step{
+      border:1px solid var(--border);
+      border-radius: var(--radius);
+      background:#fff;
+      overflow:hidden;
+    }
+    .stepHeader{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      padding:12px 14px;
+      border-bottom:1px solid var(--border2);
+      background:#fbfcff;
+    }
+    .stepHeader .left{
+      display:flex; gap:10px; align-items:center; min-width:0;
+    }
+    .stepNum{
+      width:28px;height:28px;border-radius:10px;
+      display:flex;align-items:center;justify-content:center;
+      background:#eef2ff;
+      border:1px solid #e0e7ff;
+      color:#1d4ed8;
+      font-weight:900;
+      font-size:13px;
+      flex:0 0 auto;
+    }
+    .stepTitle{
+      display:flex; flex-direction:column; gap:2px; min-width:0;
+    }
+    .stepTitle strong{
+      font-size:13px;
+      letter-spacing:-.01em;
+    }
+    .stepTitle span{
+      font-size:12px;color:var(--muted);
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      max-width:520px;
+    }
+    .stepBody{
+      padding:14px;
+    }
+
+    .row{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:12px;
+      min-width:0;
+    }
+    .field label{
+      display:block;
+      font-size:12px;
+      font-weight:800;
+      color:#334155;
+      margin-bottom:6px;
+    }
+    .field input, .field select{
+      width:100%;
+      padding:10px 11px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      outline:none;
+      font-size:13px;
+      background:#fff;
+    }
+
+    .tokens{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      padding:10px 10px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#fff;
+      min-height:42px;
+    }
+    .token{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:7px 10px;
+      border-radius:999px;
+      border:1px solid #e5e7eb;
+      background:#f8fafc;
+      font-weight:800;
+      font-size:12px;
+      color:#0f172a;
+    }
+    .token .x{
+      width:18px;height:18px;border-radius:999px;
+      display:flex;align-items:center;justify-content:center;
+      border:1px solid #e5e7eb;
+      background:#fff;
+      color:#64748b;
+      font-weight:900;
+      cursor:pointer;
+    }
+
+    .inlineActions{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .linkBtn{
+      background:transparent;
+      border:none;
+      color:var(--brand);
+      font-weight:900;
+      cursor:pointer;
+      padding:0;
+    }
+    .hint{
+      font-size:12px;
+      color:var(--muted);
+      margin-top:8px;
+      line-height:1.35;
+    }
+
+    /* SQL preview box */
+    .sqlBox{
+      border:1px solid var(--border);
+      border-radius: var(--radius);
+      overflow:hidden;
+      background:#0b1220;
+      color:#d1d5db;
+      font-family:var(--mono);
+      box-shadow:var(--shadow2);
+    }
+    .sqlTop{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding:10px 12px;
+      background:#0e172a;
+      border-bottom:1px solid rgba(255,255,255,.06);
+      font-family:var(--sans);
+    }
+    .sqlTop strong{ font-size:12px; color:#e5e7eb; }
+    .sqlTop .mini{
+      display:flex; gap:8px; align-items:center;
+      color:#cbd5e1; font-size:12px;
+    }
+    pre{
+      margin:0;
+      padding:12px;
+      overflow:auto;
+      line-height:1.55;
+      font-size:12px;
+    }
+
+    /* Schema tab */
+    .schemaLayout{
+      display:grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 620px;
+      min-width:0;
+    }
+    .schemaLeft{
+      border-right:1px solid var(--border);
+      padding:14px;
+      background:#fff;
+    }
+    .schemaCanvas{
+      position:relative;
+      background:
+        radial-gradient(circle at 20px 20px, rgba(37,99,235,.06) 2px, transparent 2px) 0 0 / 22px 22px,
+        linear-gradient(180deg,#fbfcff,#fff);
+      padding:18px;
+      min-width:0;
+    }
+    .tableCard{
+      width:280px;
+      border-radius:14px;
+      border:1px solid var(--border);
+      background:#fff;
+      box-shadow:var(--shadow2);
+      overflow:hidden;
+    }
+    .tableCard .th{
+      padding:10px 12px;
+      border-bottom:1px solid var(--border2);
+      font-weight:900;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      background:#fbfcff;
+      font-size:12px;
+    }
+    .tableCard ul{
+      list-style:none;
+      padding:8px 10px;
+      margin:0;
+      font-size:12px;
+      color:#334155;
+    }
+    .tableCard li{
+      display:flex;
+      justify-content:space-between;
+      padding:7px 6px;
+      border-radius:10px;
+    }
+    .tableCard li:hover{ background:#f3f6fb; }
+    .key{
+      font-weight:900;
+      color:#0f172a;
+    }
+    .type{
+      color:#64748b;
+      font-family:var(--mono);
+      font-size:11px;
+    }
+    .floatingNote{
+      position:absolute;
+      right:18px;
+      top:18px;
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:10px 12px;
+      box-shadow:var(--shadow2);
+      font-size:12px;
+      color:#334155;
+      max-width:320px;
+    }
+
+    /* SQL Editor tab */
+    .sqlLayout{
+      display:grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 620px;
+      min-width:0;
+    }
+    .sqlLeft{
+      border-right:1px solid var(--border);
+      padding:14px;
+      background:#fff;
+    }
+    .editor{
+      padding:18px;
+      min-width:0;
+    }
+    textarea.code{
+      width:100%;
+      min-height:520px;
+      resize:vertical;
+      border-radius:14px;
+      border:1px solid var(--border);
+      padding:14px;
+      font-family:var(--mono);
+      font-size:12px;
+      line-height:1.6;
+      outline:none;
+      background:#0b1220;
+      color:#e5e7eb;
+      box-shadow:var(--shadow2);
+    }
+
+    /* Bottom action bar */
+    .actionBar{
+      position:fixed;
+      left:260px;
+      right:0;
+      bottom:0;
+      z-index:20;
+      border-top:1px solid var(--border);
+      background:rgba(255,255,255,.9);
+      backdrop-filter: blur(8px);
+    }
+    .actionBarInner{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:12px 18px;
+      gap:12px;
+    }
+    .leftActions, .rightActions{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .smallSelect{
+      padding:9px 10px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#fff;
+      font-weight:800;
+      font-size:12px;
+      color:#0f172a;
+    }
+
+    /* Responsive */
+    @media (max-width: 1100px){
+      .app{ grid-template-columns: 1fr; }
+      .sidebar{ display:none; }
+      .actionBar{ left:0; }
+      .visualLayout, .schemaLayout, .sqlLayout{ grid-template-columns: 1fr; }
+      .leftRail, .schemaLeft, .sqlLeft{ border-right:none; border-bottom:1px solid var(--border); }
+      .row{ grid-template-columns: 1fr; }
+      .tabs{ padding:12px 12px 0; }
+      .content{ padding:0 12px 90px; }
+      .topbarInner{ padding:14px 12px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <div class="title">Dashboard Engine</div>
+          <div class="subtitle">Query Builder</div>
+        </div>
+      </div>
+
+      <div class="navSection">
+        <h4>Analytics</h4>
+        <nav class="nav">
+          <a href="#" class=""><span class="dot"></span>Dashboards</a>
+          <a href="#" class="active"><span class="dot"></span>Query Builder</a>
+          <a href="#" class=""><span class="dot"></span>Saved Queries</a>
+        </nav>
+      </div>
+
+      <div class="navSection">
+        <h4>Configuration</h4>
+        <nav class="nav">
+          <a href="#"><span class="dot"></span>Data Sources</a>
+          <a href="#"><span class="dot"></span>Settings</a>
+        </nav>
+      </div>
+
+      <div class="navSection">
+        <h4>Security</h4>
+        <nav class="nav">
+          <a href="#"><span class="dot"></span>API Keys</a>
+          <a href="#"><span class="dot"></span>Audit Log</a>
+        </nav>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <header class="topbar">
+        <div class="topbarInner">
+          <div class="pageTitle">
+            <h1>Query Builder</h1>
+            <p>Build queries with a visual builder, schema designer, or SQL editor.</p>
+          </div>
+
+          <div class="rightTools">
+            <div class="chip" title="Connection status">
+              <span class="pill" aria-hidden="true"></span>
+              Connected: Trino Main
+            </div>
+            <button class="btn">Docs</button>
+            <button class="btn">Settings</button>
+            <button class="btn ghost">⋯</button>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Query builder modes">
+          <button class="tab active" data-tab="visual" role="tab" aria-selected="true">Visual Builder</button>
+          <button class="tab" data-tab="schema" role="tab" aria-selected="false">Schema</button>
+          <button class="tab" data-tab="sql" role="tab" aria-selected="false">SQL Editor</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="panel">
+          <!-- VISUAL BUILDER TAB -->
+          <div class="tabPane" id="tab-visual">
+            <div class="visualLayout">
+              <!-- Left rail: catalogs/tables -->
+              <aside class="leftRail">
+                <div class="railHeader">
+                  <div class="h">
+                    <strong>Data Source</strong>
+                    <span>Choose a connection & browse tables</span>
+                  </div>
+                </div>
+
+                <select class="select">
+                  <option>Trino Main (trino)</option>
+                  <option>PostgreSQL Finance (pg)</option>
+                  <option>Snowflake (sf)</option>
+                </select>
+
+                <div class="search">
+                  <span class="icon">⌕</span>
+                  <input type="text" placeholder="Search tables (e.g., invoices, gl_...)" />
+                </div>
+
+                <div class="catalogs" style="margin-top:12px;">
+                  <div class="head">
+                    <span>Catalogs / Schemas</span>
+                    <span style="color:#64748b;">5</span>
+                  </div>
+
+                  <div class="tree">
+                    <div class="group">
+                      <div class="groupTitle">
+                        <span style="font-weight:900;">FINANCE</span>
+                        <span class="badge">11 tables</span>
+                      </div>
+
+                      <div class="tableItem active">
+                        <span>gl_accounts</span>
+                        <small>table</small>
+                      </div>
+                      <div class="tableItem">
+                        <span>gl_journal_entries</span>
+                        <small>table</small>
+                      </div>
+                      <div class="tableItem">
+                        <span>gl_journal_lines</span>
+                        <small>table</small>
+                      </div>
+                      <div class="tableItem">
+                        <span>gl_periods</span>
+                        <small>table</small>
+                      </div>
+                      <div class="tableItem">
+                        <span>gl_account_balances</span>
+                        <small>table</small>
+                      </div>
+                    </div>
+
+                    <div class="group">
+                      <div class="groupTitle">
+                        <span style="font-weight:900;">HR</span>
+                        <span class="badge">9 tables</span>
+                      </div>
+                      <div class="tableItem"><span>employees</span><small>table</small></div>
+                      <div class="tableItem"><span>payroll_runs</span><small>table</small></div>
+                      <div class="tableItem"><span>time_off</span><small>table</small></div>
+                    </div>
+                  </div>
+                </div>
+
+                <p class="hint">
+                  Tip: Keep this rail for browsing. The main canvas focuses on building the query, step-by-step.
+                </p>
+              </aside>
+
+              <!-- Main canvas: progressive disclosure steps -->
+              <div class="builderCanvas">
+                <div class="stepGrid">
+
+                  <div class="step">
+                    <div class="stepHeader">
+                      <div class="left">
+                        <div class="stepNum">1</div>
+                        <div class="stepTitle">
+                          <strong>Select table(s)</strong>
+                          <span>Primary table: <b>FINANCE.gl_accounts</b></span>
+                        </div>
+                      </div>
+                      <div class="inlineActions">
+                        <button class="btn">Change</button>
+                        <button class="btn">Add join</button>
+                      </div>
+                    </div>
+                    <div class="stepBody">
+                      <div class="row">
+                        <div class="field">
+                          <label>Table</label>
+                          <input value="FINANCE.gl_accounts" />
+                        </div>
+                        <div class="field">
+                          <label>Limit</label>
+                          <select>
+                            <option>100</option>
+                            <option>500</option>
+                            <option>1000</option>
+                            <option>No limit</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="hint">
+                        Add joins only when needed. Otherwise keep it single-table for clarity and speed.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="step">
+                    <div class="stepHeader">
+                      <div class="left">
+                        <div class="stepNum">2</div>
+                        <div class="stepTitle">
+                          <strong>Choose columns</strong>
+                          <span>Select what you want to return (tokens make this readable)</span>
+                        </div>
+                      </div>
+                      <div class="inlineActions">
+                        <button class="btn">Pick columns</button>
+                        <button class="btn">Distinct</button>
+                      </div>
+                    </div>
+                    <div class="stepBody">
+                      <div class="field">
+                        <label>Selected columns</label>
+                        <div class="tokens" aria-label="Selected columns">
+                          <span class="token">id <span class="x">×</span></span>
+                          <span class="token">account_code <span class="x">×</span></span>
+                          <span class="token">name <span class="x">×</span></span>
+                          <span class="token">created_at <span class="x">×</span></span>
+                        </div>
+                      </div>
+                      <p class="hint">Tokens reduce visual clutter vs comma-separated text fields.</p>
+                    </div>
+                  </div>
+
+                  <div class="step">
+                    <div class="stepHeader">
+                      <div class="left">
+                        <div class="stepNum">3</div>
+                        <div class="stepTitle">
+                          <strong>Metrics & aggregation</strong>
+                          <span>Optional: build summaries like SUM(amount) by month</span>
+                        </div>
+                      </div>
+                      <div class="inlineActions">
+                        <button class="btn">Add metric</button>
+                        <button class="btn">Group by</button>
+                      </div>
+                    </div>
+                    <div class="stepBody">
+                      <div class="row">
+                        <div class="field">
+                          <label>Aggregation</label>
+                          <select>
+                            <option>(none)</option>
+                            <option>COUNT(*)</option>
+                            <option>SUM(amount)</option>
+                            <option>AVG(amount)</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label>Group by</label>
+                          <input placeholder="e.g., month, region, status" />
+                        </div>
+                      </div>
+                      <p class="hint">If Aggregation is “(none)”, Group By is ignored to keep behavior obvious.</p>
+                    </div>
+                  </div>
+
+                  <div class="step">
+                    <div class="stepHeader">
+                      <div class="left">
+                        <div class="stepNum">4</div>
+                        <div class="stepTitle">
+                          <strong>Filters & sorting</strong>
+                          <span>Hide advanced options until they are needed</span>
+                        </div>
+                      </div>
+                      <div class="inlineActions">
+                        <button class="btn">Add filter</button>
+                        <button class="btn">Add sort</button>
+                        <button class="linkBtn">Advanced (HAVING)</button>
+                      </div>
+                    </div>
+                    <div class="stepBody">
+                      <div class="row">
+                        <div class="field">
+                          <label>Filter example</label>
+                          <input placeholder="status = 'active'" />
+                        </div>
+                        <div class="field">
+                          <label>Order by</label>
+                          <select>
+                            <option>No ordering</option>
+                            <option>created_at DESC</option>
+                            <option>created_at ASC</option>
+                          </select>
+                        </div>
+                      </div>
+                      <p class="hint">This step is where crowding usually happens—keep it collapsed by default in real UI.</p>
+                    </div>
+                  </div>
+
+                  <div class="step">
+                    <div class="stepHeader">
+                      <div class="left">
+                        <div class="stepNum">5</div>
+                        <div class="stepTitle">
+                          <strong>Preview SQL</strong>
+                          <span>Trust-building: show SQL so users understand what will run</span>
+                        </div>
+                      </div>
+                      <div class="inlineActions">
+                        <button class="btn">Copy SQL</button>
+                        <button class="btn">Open in SQL Editor</button>
+                      </div>
+                    </div>
+                    <div class="stepBody">
+                      <div class="sqlBox">
+                        <div class="sqlTop">
+                          <strong>Generated SQL (read-only preview)</strong>
+                          <div class="mini">Dialect: Trino</div>
+                        </div>
+                        <pre>SELECT
+  id,
+  account_code,
+  name,
+  created_at
+FROM FINANCE.gl_accounts
+WHERE status = 'active'
+ORDER BY created_at DESC
+LIMIT 100;</pre>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SCHEMA TAB -->
+          <div class="tabPane" id="tab-schema" style="display:none;">
+            <div class="schemaLayout">
+              <aside class="schemaLeft">
+                <div class="railHeader">
+                  <div class="h">
+                    <strong>Schema Browser</strong>
+                    <span>Pick tables and relationships</span>
+                  </div>
+                </div>
+                <select class="select">
+                  <option>FINANCE</option>
+                  <option>HR</option>
+                  <option>PMO</option>
+                </select>
+
+                <div class="search">
+                  <span class="icon">⌕</span>
+                  <input type="text" placeholder="Search tables or columns" />
+                </div>
+
+                <div class="hint" style="margin-top:12px;">
+                  The schema view is for understanding structure and connections, not for configuring every query parameter.
+                </div>
+              </aside>
+
+              <div class="schemaCanvas">
+                <div class="floatingNote">
+                  Drag tables onto the canvas. Connect keys to define relationships (this can feed the Visual Builder joins).
+                </div>
+
+                <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start;">
+                  <div class="tableCard">
+                    <div class="th">
+                      <span>gl_accounts</span>
+                      <span class="badge">FINANCE</span>
+                    </div>
+                    <ul>
+                      <li><span class="key">id</span><span class="type">uuid PK</span></li>
+                      <li><span>account_code</span><span class="type">varchar</span></li>
+                      <li><span>name</span><span class="type">varchar</span></li>
+                      <li><span>status</span><span class="type">varchar</span></li>
+                    </ul>
+                  </div>
+
+                  <div class="tableCard">
+                    <div class="th">
+                      <span>gl_journal_lines</span>
+                      <span class="badge">FINANCE</span>
+                    </div>
+                    <ul>
+                      <li><span class="key">id</span><span class="type">uuid PK</span></li>
+                      <li><span>journal_entry_id</span><span class="type">uuid FK</span></li>
+                      <li><span>account_id</span><span class="type">uuid FK</span></li>
+                      <li><span>amount</span><span class="type">decimal</span></li>
+                    </ul>
+                  </div>
+
+                  <div class="tableCard">
+                    <div class="th">
+                      <span>gl_journal_entries</span>
+                      <span class="badge">FINANCE</span>
+                    </div>
+                    <ul>
+                      <li><span class="key">id</span><span class="type">uuid PK</span></li>
+                      <li><span>posted_at</span><span class="type">timestamp</span></li>
+                      <li><span>period_id</span><span class="type">uuid FK</span></li>
+                      <li><span>status</span><span class="type">varchar</span></li>
+                    </ul>
+                  </div>
+                </div>
+
+                <!-- In a real implementation, you'd draw lines between FK->PK with SVG or Canvas -->
+                <div class="hint" style="margin-top:14px;">
+                  Implementation note: draw relationship lines using an SVG overlay (absolute positioned) over this canvas.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SQL TAB -->
+          <div class="tabPane" id="tab-sql" style="display:none;">
+            <div class="sqlLayout">
+              <aside class="sqlLeft">
+                <div class="railHeader">
+                  <div class="h">
+                    <strong>Snippets & Tables</strong>
+                    <span>Insert common patterns quickly</span>
+                  </div>
+                </div>
+
+                <div class="catalogs" style="margin-top:0;">
+                  <div class="head">
+                    <span>Snippets</span>
+                    <span style="color:#64748b;">6</span>
+                  </div>
+                  <div class="tree">
+                    <div class="tableItem"><span>Top N by metric</span><small>template</small></div>
+                    <div class="tableItem"><span>Time series (month)</span><small>template</small></div>
+                    <div class="tableItem"><span>YoY growth</span><small>template</small></div>
+                    <div class="tableItem"><span>Rolling 7 days</span><small>template</small></div>
+                  </div>
+                </div>
+
+                <div class="hint" style="margin-top:12px;">
+                  You can keep this rail optional. The editor should feel spacious and focused.
+                </div>
+              </aside>
+
+              <div class="editor">
+                <textarea class="code" spellcheck="false">-- SQL Editor (Trino dialect)
+SELECT
+  date_trunc('month', posted_at) AS month,
+  SUM(amount) AS total_amount
+FROM FINANCE.gl_journal_lines jl
+JOIN FINANCE.gl_journal_entries je
+  ON je.id = jl.journal_entry_id
+WHERE je.status = 'posted'
+GROUP BY 1
+ORDER BY 1 ASC
+LIMIT 200;</textarea>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom bar -->
+      <div class="actionBar">
+        <div class="actionBarInner">
+          <div class="leftActions">
+            <button class="btn primary">Run Query</button>
+            <select class="smallSelect">
+              <option>Chart: Bar</option>
+              <option>Chart: Line</option>
+              <option>Chart: Table</option>
+              <option>Chart: KPI</option>
+            </select>
+            <button class="btn">Preview</button>
+          </div>
+          <div class="rightActions">
+            <select class="smallSelect">
+              <option>Save to: Main Dashboard</option>
+              <option>Save to: Finance Dashboard</option>
+            </select>
+            <button class="btn">Save Query</button>
+            <button class="btn">Save as Widget</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Simple tab switcher (no frameworks)
+    const tabs = document.querySelectorAll(".tab");
+    const panes = {
+      visual: document.getElementById("tab-visual"),
+      schema: document.getElementById("tab-schema"),
+      sql: document.getElementById("tab-sql"),
+    };
+
+    tabs.forEach(btn => {
+      btn.addEventListener("click", () => {
+        tabs.forEach(t => t.classList.remove("active"));
+        btn.classList.add("active");
+
+        Object.values(panes).forEach(p => p.style.display = "none");
+        const id = btn.getAttribute("data-tab");
+        panes[id].style.display = "block";
+      });
+    });
+  </script>
+</body>
+</html>
