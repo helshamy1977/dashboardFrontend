@@ -60,44 +60,37 @@ export default function DashboardPermissionsPage({ params }) {
     setAccessDenied(false);
 
     try {
-      // First, load roles from /api/tenant/roles
+      // First, try to load roles from /api/roles (doesn't require tenant auth)
+      // Fallback to /api/tenant/roles if that fails
       let rolesData = [];
       try {
-        const rolesRes = await fetch(`${API_BASE}/api/tenant/roles`, {
+        // Try /api/roles first (more lenient)
+        const rolesRes = await fetch(`${API_BASE}/api/roles`, {
           credentials: "include",
-          headers: {
-            "Authorization": `Bearer ${localStorage.getItem("authToken")}`
-          }
         });
         if (rolesRes.ok) {
           const data = await rolesRes.json();
           rolesData = data.roles || data || [];
-        } else if (rolesRes.status === 404) {
-          // Endpoint not implemented yet - use mock data for demo
-          console.warn("⚠️ Role management endpoint not implemented yet. Using demo data.");
-          rolesData = [
-            {
-              id: 'demo-admin',
-              name: 'Admin',
-              description: 'Full system access',
-              permissions: ['dashboard.view', 'dashboard.create', 'dashboard.edit'],
-              is_system: true,
-              hasFullPermissions: true
-            },
-            {
-              id: 'demo-viewer',
-              name: 'Viewer',
-              description: 'Read-only access',
-              permissions: ['dashboard.view'],
-              is_system: true,
-              hasFullPermissions: true
-            }
-          ];
         } else {
-          console.error("Failed to load roles from /api/tenant/roles");
+          // Fallback to /api/tenant/roles
+          const tenantRolesRes = await fetch(`${API_BASE}/api/tenant/roles`, {
+            credentials: "include",
+            headers: {
+              "Authorization": `Bearer ${localStorage.getItem("authToken")}`
+            }
+          });
+          if (tenantRolesRes.ok) {
+            const data = await tenantRolesRes.json();
+            rolesData = data.roles || data || [];
+          } else if (tenantRolesRes.status === 404 || tenantRolesRes.status === 401) {
+            // Endpoint not available or not authenticated - roles will come from permissions endpoint
+            console.warn("⚠️ Role management endpoints not available. Roles will be loaded from permissions endpoint.");
+            rolesData = [];
+          }
         }
       } catch (err) {
         console.error("Error loading roles:", err.message);
+        // Continue - roles will be loaded from permissions endpoint
       }
       
       // Now load dashboard-specific permissions
@@ -129,7 +122,16 @@ export default function DashboardPermissionsPage({ params }) {
           const widgetsRes = await fetch(`${API_BASE}/api/dashboards/${dashboardId}/widgets`);
           if (widgetsRes.ok) {
             const widgetsData = await widgetsRes.json();
-            setWidgets(widgetsData.widgets || widgetsData || []);
+            // Handle both array response and {widgets: [...]} response
+            const widgetsList = Array.isArray(widgetsData) 
+              ? widgetsData 
+              : (widgetsData.widgets || []);
+            // Convert to expected format: {id, title}
+            const formattedWidgets = widgetsList.map(w => ({
+              id: String(w.id || w.widget_id || w.id),
+              title: w.title || w.name || `Widget ${w.id || w.widget_id}`
+            }));
+            setWidgets(formattedWidgets);
           }
         } catch {
           // Ignore errors from fallback requests
@@ -185,7 +187,43 @@ export default function DashboardPermissionsPage({ params }) {
       setRoles(mergedRoles);
       setDashboardPermissions(data.dashboardPermissions || []);
       setWidgetPermissions(data.widgetPermissions || []);
-      setWidgets(data.widgets || []);
+      
+      // Set widgets - if empty, try to load from widgets endpoint as fallback
+      const widgetsFromPerms = data.widgets || [];
+      if (widgetsFromPerms.length === 0) {
+        // Try to load widgets from the widgets endpoint
+        try {
+          const widgetsRes = await fetch(`${API_BASE}/api/dashboards/${dashboardId}/widgets`, {
+            credentials: "include",
+          });
+          if (widgetsRes.ok) {
+            const widgetsData = await widgetsRes.json();
+            // Handle both array response and {widgets: [...]} response
+            const widgetsList = Array.isArray(widgetsData) 
+              ? widgetsData 
+              : (widgetsData.widgets || []);
+            
+            // Convert to expected format: {id, title}
+            const formattedWidgets = widgetsList.map(w => ({
+              id: String(w.id || w.widget_id || w.id),
+              title: w.title || w.name || `Widget ${w.id || w.widget_id}`
+            }));
+            
+            console.log("Loaded widgets from widgets endpoint:", formattedWidgets);
+            setWidgets(formattedWidgets);
+          } else {
+            console.warn("Failed to load widgets, status:", widgetsRes.status);
+            setWidgets([]);
+          }
+        } catch (err) {
+          console.error("Failed to load widgets:", err);
+          setWidgets([]);
+        }
+      } else {
+        console.log("Using widgets from permissions endpoint:", widgetsFromPerms);
+        setWidgets(widgetsFromPerms);
+      }
+      
       setDashboardName(data.dashboardName || data.name || `Dashboard ${dashboardId}`);
     } catch (err) {
       // Check for network errors or HTML responses
@@ -290,9 +328,17 @@ export default function DashboardPermissionsPage({ params }) {
     });
 
     try {
+      const token = localStorage.getItem("authToken");
+      const headers = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      
       const res = await fetch(`${API_BASE}/api/widgets/${widgetId}/permissions/roles`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         credentials: "include",
         body: JSON.stringify({
           roleName,
@@ -337,17 +383,30 @@ export default function DashboardPermissionsPage({ params }) {
       });
 
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text);
+        const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
+        // If it's an authentication error, show a helpful message
+        if (res.status === 401) {
+          setSyncError("Authentication required. Please log in to sync roles.");
+        } else {
+          setSyncError(errorData.message || errorData.error || "Failed to sync roles");
+      }
+        return;
       }
 
+      const data = await res.json();
       setSyncSuccess(true);
       // Reload permissions to get new roles
       await loadPermissions();
       
       setTimeout(() => setSyncSuccess(false), 3000);
     } catch (err) {
-      setSyncError(err.message);
+      // Handle JSON parse errors
+      try {
+        const errorData = JSON.parse(err.message);
+        setSyncError(errorData.message || errorData.error || "Failed to sync roles");
+      } catch {
+        setSyncError(err.message || "Failed to sync roles");
+      }
     } finally {
       setSyncing(false);
     }

@@ -1,13 +1,62 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { buildChartOption, extractKpi, SUPPORTED_CHART_TYPES, CHART_TYPE_LABELS, CHART_TYPE_ICONS } from "../lib/charting";
 import { useEffect, useState, Suspense } from "react";
 import Layout, { StatusBadge, Icons } from "../components/Layout";
 
+// Additional icons for Visual Builder
+const VisualBuilderIcons = {
+  document: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+      <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
+    </svg>
+  ),
+  link: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
+    </svg>
+  ),
+  filter: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+    </svg>
+  ),
+  aggregate: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <line x1="18" y1="20" x2="18" y2="10" />
+      <line x1="12" y1="20" x2="12" y2="4" />
+      <line x1="6" y1="20" x2="6" y2="14" />
+    </svg>
+  ),
+  group: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+    </svg>
+  ),
+  sort: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <path d="M3 6h18M7 12h10M11 18h6" />
+    </svg>
+  ),
+  having: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={16} height={16}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4M12 8h.01" />
+    </svg>
+  ),
+};
+import { showToast } from "../components/Toast";
+
 // Dynamic import for Schema Canvas V2 (uses React Flow which needs client-side only)
 const SchemaCanvas = dynamic(() => import("../components/SchemaCanvasV2"), { ssr: false });
 import { useAuth } from "../contexts/AuthContext";
+import { canCreateQuery } from "../utils/permissions";
 
 // dynamic import so ECharts only runs on client
 const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
@@ -24,10 +73,10 @@ function HomeContent() {
   // ----- Auth context for RBAC -----
   const { user } = useAuth();
   
-  // ----- Edit mode (from dashboard) -----
+  // ----- Edit mode (from dashboard) - DISABLED: Widget queries cannot be edited, delete and recreate instead -----
   const searchParams = useSearchParams();
-  const editWidgetId = searchParams.get("editWidget");
-  const editDashboardId = searchParams.get("dashboardId");
+  const editWidgetId = null; // Disabled: widget query editing removed
+  const editDashboardId = null;
   
   // ----- Access denied state -----
   const [accessDenied, setAccessDenied] = useState(false);
@@ -72,8 +121,9 @@ function HomeContent() {
   const [allTrinoTables, setAllTrinoTables] = useState([]); // Tables from all catalogs
 
   // ----- Visual Query Builder state -----
-  const [vqTable, setVqTable] = useState("");
-  const [vqColumns, setVqColumns] = useState("");
+  const [vqTable, setVqTable] = useState(""); // Legacy single table - keep for backward compatibility
+  const [vqColumns, setVqColumns] = useState(""); // Legacy single columns - keep for backward compatibility
+  const [vqTables, setVqTables] = useState([]); // New: Array of { id, table, columns: [] }
   const [vqFilterColumn, setVqFilterColumn] = useState("");
   const [vqFilterOp, setVqFilterOp] = useState("=");
   const [vqFilterValue, setVqFilterValue] = useState("");
@@ -81,11 +131,69 @@ function HomeContent() {
   const [vqSql, setVqSql] = useState("");
   const [vqLoading, setVqLoading] = useState(false);
   const [vqError, setVqError] = useState(null);
+  
+  // Collapsible sections state
+  const [sectionsCollapsed, setSectionsCollapsed] = useState({
+    basic: false,
+    joins: false,
+    filters: false,
+    aggregations: false,
+    groupBy: false,
+    having: false,
+    orderBy: false,
+  });
+  
+  // Helper component for collapsible section header
+  const CollapsibleHeader = ({ icon, title, count, collapsed, onToggle, actionButton }) => (
+    <div 
+      style={{ 
+        display: "flex", 
+        alignItems: "center", 
+        justifyContent: "space-between",
+        marginBottom: collapsed ? 0 : "12px",
+        fontSize: "14px",
+        fontWeight: "600",
+        color: "var(--text-primary)",
+        cursor: "pointer",
+        userSelect: "none"
+      }}
+      onClick={onToggle}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <span style={{ display: "flex", alignItems: "center" }}>{icon}</span>
+        <span>{title}</span>
+        {count !== undefined && count > 0 && (
+          <span style={{ fontSize: "12px", fontWeight: "400", color: "var(--text-tertiary)", background: "var(--bg-tertiary)", padding: "2px 8px", borderRadius: "12px" }}>
+            {count}
+          </span>
+        )}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        {!collapsed && actionButton}
+        <svg 
+          viewBox="0 0 24 24" 
+          fill="none" 
+          stroke="currentColor" 
+          strokeWidth="2" 
+          width={16} 
+          height={16}
+          style={{ 
+            transform: collapsed ? "rotate(-90deg)" : "rotate(0deg)",
+            transition: "transform 0.2s ease",
+            color: "var(--text-tertiary)"
+          }}
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </div>
+    </div>
+  );
 
   // ----- Aggregation / Group by -----
   const [vqAggFunc, setVqAggFunc] = useState("");
   const [vqAggColumn, setVqAggColumn] = useState("");
   const [vqGroupBy, setVqGroupBy] = useState("");
+  const [showGroupByDropdown, setShowGroupByDropdown] = useState(false);
 
   // ----- Order By (multiple) -----
   const [vqOrderBy, setVqOrderBy] = useState("");
@@ -99,7 +207,8 @@ function HomeContent() {
 
   // ----- JOINs -----
   const [vqJoins, setVqJoins] = useState([]);
-  // Join structure: { id, type: "INNER"|"LEFT"|"RIGHT"|"FULL", table, on: { leftCol, rightCol } }
+  // Join structure: { id, type: "INNER"|"LEFT"|"RIGHT"|"FULL", leftTable, table (rightTable), leftCol, rightCol }
+  const [joinedTableColumns, setJoinedTableColumns] = useState({}); // Map of table name -> columns
 
   // ----- Multiple Aggregations -----
   const [vqAggregations, setVqAggregations] = useState([]);
@@ -136,6 +245,175 @@ function HomeContent() {
 
   // Chart option derived from jobResult
   const chartOption = buildChartOption(jobResult, chartType);
+
+  // Parse SQL errors into user-friendly format
+  function parseSqlError(errorMessage) {
+    if (!errorMessage) return { message: "An unknown error occurred", details: null, sql: null, line: null };
+    
+    // If already an object, return as-is
+    if (typeof errorMessage === 'object') {
+      return errorMessage;
+    }
+    
+    // Try to parse JSON error response
+    let errorObj = null;
+    try {
+      errorObj = JSON.parse(errorMessage);
+    } catch (e) {
+      // Not JSON, treat as plain text
+    }
+    
+    if (errorObj && errorObj.error) {
+      errorMessage = errorObj.error;
+    }
+    
+    const result = {
+      message: errorMessage,
+      details: null,
+      sql: null,
+      line: null,
+      hint: null,
+      type: "error"
+    };
+    
+    // Parse PostgreSQL-style errors
+    // Example: "column \"order_items.quantity\" must appear in the GROUP BY clause or be used in an aggregate function\nLINE 1: SELECT \"quantity\", SUM(\"order_items\".\"quantity\") AS \"total_i...\n ^\n"
+    const lineMatch = errorMessage.match(/LINE (\d+):/i);
+    if (lineMatch) {
+      result.line = parseInt(lineMatch[1]);
+    }
+    
+    // Extract SQL snippet if present
+    const sqlMatch = errorMessage.match(/LINE \d+:\s*(.+?)(?:\n|$)/i);
+    if (sqlMatch) {
+      result.sql = sqlMatch[1].trim();
+    }
+    
+    // Extract HINT if present
+    const hintMatch = errorMessage.match(/HINT:\s*(.+?)(?:\n|$)/i);
+    if (hintMatch) {
+      result.hint = hintMatch[1].trim();
+    }
+    
+    // Extract the main error message (before LINE)
+    const mainMessageMatch = errorMessage.match(/^(.+?)(?:\nLINE|$)/s);
+    if (mainMessageMatch) {
+      result.message = mainMessageMatch[1].trim();
+    }
+    
+    // Common error patterns and user-friendly messages
+    if (errorMessage.includes("must appear in the GROUP BY clause")) {
+      result.type = "group_by_error";
+      result.message = "Column must be in GROUP BY";
+      result.details = "When using aggregate functions (SUM, COUNT, etc.), all non-aggregated columns in SELECT must be included in GROUP BY.";
+    } else if (errorMessage.includes("column") && errorMessage.includes("does not exist")) {
+      result.type = "column_error";
+      result.message = "Column does not exist";
+      const colMatch = errorMessage.match(/column "([^"]+)"/i);
+      if (colMatch) {
+        result.details = `The column "${colMatch[1]}" was not found. Check the column name and table.`;
+      }
+    } else if (errorMessage.includes("missing FROM-clause entry")) {
+      result.type = "from_error";
+      result.message = "Table not included in query";
+      const tableMatch = errorMessage.match(/table "([^"]+)"/i);
+      if (tableMatch) {
+        result.details = `The table "${tableMatch[1]}" needs to be joined or included in the FROM clause.`;
+      }
+    } else if (errorMessage.includes("ambiguous")) {
+      result.type = "ambiguous_error";
+      result.message = "Ambiguous column reference";
+      result.details = "The column name appears in multiple tables. Use table.column format (e.g., orders.order_id).";
+    } else if (errorMessage.includes("syntax error")) {
+      result.type = "syntax_error";
+      result.message = "SQL Syntax Error";
+    } else if (errorMessage.includes("function") && errorMessage.includes("does not exist")) {
+      result.type = "function_error";
+      result.message = "Function does not exist or invalid usage";
+      const funcMatch = errorMessage.match(/function (\w+)\(/i);
+      if (funcMatch) {
+        result.details = `The function "${funcMatch[1]}" cannot be used this way. Check the function syntax and arguments.`;
+      }
+    }
+    
+    return result;
+  }
+
+  // Error Display Component
+  function ErrorDisplay({ error }) {
+    if (!error) return null;
+    
+    const errorInfo = typeof error === 'string' ? parseSqlError(error) : error;
+    
+    return (
+      <div style={{
+        padding: "16px",
+        background: "rgba(239, 68, 68, 0.1)",
+        border: "1px solid rgba(239, 68, 68, 0.3)",
+        borderRadius: "var(--radius-lg)",
+        marginBottom: "16px"
+      }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
+          <div style={{
+            width: "40px",
+            height: "40px",
+            background: "rgba(239, 68, 68, 0.2)",
+            borderRadius: "var(--radius-md)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0
+          }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-red)" strokeWidth="2" width="20" height="20">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 8v4M12 16h.01" />
+            </svg>
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: "600", color: "var(--accent-red)", marginBottom: "8px", fontSize: "14px" }}>
+              {errorInfo.message}
+            </div>
+            {errorInfo.details && (
+              <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "8px", lineHeight: "1.5" }}>
+                {errorInfo.details}
+              </div>
+            )}
+            {errorInfo.hint && (
+              <div style={{
+                padding: "8px 12px",
+                background: "rgba(59, 130, 246, 0.1)",
+                border: "1px solid rgba(59, 130, 246, 0.2)",
+                borderRadius: "var(--radius-sm)",
+                fontSize: "12px",
+                color: "var(--accent-blue)",
+                marginTop: "8px"
+              }}>
+                <strong>💡 Hint:</strong> {errorInfo.hint}
+              </div>
+            )}
+            {errorInfo.sql && (
+              <div style={{
+                marginTop: "12px",
+                padding: "12px",
+                background: "var(--bg-tertiary)",
+                borderRadius: "var(--radius-sm)",
+                fontSize: "12px",
+                fontFamily: "var(--font-mono)",
+                overflowX: "auto"
+              }}>
+                {errorInfo.line && (
+                  <div style={{ color: "var(--text-tertiary)", marginBottom: "4px" }}>
+                    Line {errorInfo.line}:
+                  </div>
+                )}
+                <code style={{ color: "var(--accent-red)" }}>{errorInfo.sql}</code>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Helper function to get chart descriptions
   function getChartDescription(type) {
@@ -196,10 +474,7 @@ function HomeContent() {
       }
       const data = await res.json();
       setDataSources(data);
-      if (data.length > 0) {
-        setSelectedDsId(data[0].id);
-        setSqlDataSourceId(String(data[0].id)); // Also set for SQL editor
-      }
+      // Don't auto-select first data source - let user choose
     } catch (err) {
       setDsError(err.message);
     } finally {
@@ -257,7 +532,8 @@ function HomeContent() {
     setTablesError(null);
     
     // Check if this is a Trino data source
-    const selectedDs = dataSources.find((ds) => ds.id === parseInt(dsId));
+    // DataSourceV2 uses UUID strings, not integers
+    const selectedDs = dataSources.find((ds) => String(ds.id) === String(dsId));
     const isTrino = selectedDs?.engine?.toLowerCase() === "trino";
     setIsTrinoDataSource(isTrino);
     
@@ -352,6 +628,20 @@ function HomeContent() {
     }
   }
 
+  // Load columns for a joined table
+  async function loadColumnsForJoinedTable(dsId, tableName, joinId) {
+    if (!tableName || !dsId) return;
+    try {
+      const res = await fetch(`http://127.0.0.1:8000/api/data-sources/${dsId}/tables/${tableName}/columns`);
+      if (res.ok) {
+        const data = await res.json();
+        setJoinedTableColumns(prev => ({ ...prev, [tableName]: data }));
+      }
+    } catch (err) {
+      console.error(`Failed to load columns for joined table ${tableName}:`, err);
+    }
+  }
+
   // Load data on mount
   useEffect(() => {
     loadQueries();
@@ -375,6 +665,7 @@ function HomeContent() {
       setVqAggColumn("");
       setVqAggregations([]);
       setVqGroupBy("");
+      setShowGroupByDropdown(false);
       setVqHaving([]);
       setVqOrderBy("");
       setVqOrderDir("DESC");
@@ -382,109 +673,12 @@ function HomeContent() {
       setVqDistinct(false);
       setVqSql("");
       setJobResult(null);
+      // Initialize with one empty table entry for better UX
+      setVqTables([{ id: Date.now(), table: "", columns: [] }]);
     }
   }, [selectedDsId]);
 
-  // If edit mode, fetch widget data
-  useEffect(() => {
-    if (!editWidgetId) return;
-
-    fetch(`http://127.0.0.1:8000/api/widgets/${editWidgetId}`)
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to load widget " + editWidgetId);
-        return res.json();
-      })
-      .then((w) => {
-        const v = w.visual_json || {};
-        setSelectedDsId(w.data_source_id);
-
-        setTimeout(() => {
-          setVqTable(v.table || "");
-          setVqColumns((v.columns || []).join(","));
-          setVqDistinct(v.distinct || false);
-          
-          // Load JOINs
-          if (v.joins && v.joins.length > 0) {
-            const loadedJoins = v.joins.map((j, idx) => ({
-              id: Date.now() + idx,
-              type: j.type || "INNER",
-              table: j.table || "",
-              leftCol: j.on?.left || "",
-              rightCol: j.on?.right || "",
-            }));
-            setVqJoins(loadedJoins);
-          }
-          
-          // Load filters - new multi-filter format
-          if (v.filters && v.filters.length > 0) {
-            const loadedFilters = v.filters.map((f, idx) => ({
-              id: Date.now() + idx + 1000,
-              column: f.column || "",
-              operator: f.operator || "=",
-              value: f.value !== undefined && f.value !== null ? String(f.value) : "",
-              logic: f.logic || "AND",
-            }));
-            setVqFilters(loadedFilters);
-          }
-          
-          // Load aggregations (multiple)
-          if (v.aggregations && v.aggregations.length > 0) {
-            if (v.aggregations.length === 1) {
-              // Single aggregation - use legacy fields for compatibility
-              const agg = v.aggregations[0];
-              setVqAggFunc(agg.type || "");
-              setVqAggColumn(agg.column === "*" ? "" : agg.column || "");
-            } else {
-              // Multiple aggregations
-              const loadedAggs = v.aggregations.map((a, idx) => ({
-                id: Date.now() + idx + 2000,
-                func: a.type?.toUpperCase() || "",
-                column: a.column === "*" ? "" : a.column || "",
-                alias: a.as || "",
-              }));
-              setVqAggregations(loadedAggs);
-            }
-          }
-          
-          setVqGroupBy((v.group_by || []).join(","));
-          
-          // Load HAVING
-          if (v.having && v.having.length > 0) {
-            const loadedHaving = v.having.map((h, idx) => ({
-              id: Date.now() + idx + 3000,
-              column: h.column || "",
-              operator: h.operator || ">",
-              value: h.value !== undefined && h.value !== null ? String(h.value) : "",
-              logic: h.logic || "AND",
-            }));
-            setVqHaving(loadedHaving);
-          }
-          
-          // Load order by (multiple)
-          if (v.order_by && v.order_by.length > 0) {
-            if (v.order_by.length === 1) {
-              // Single order - use legacy fields
-              setVqOrderBy(v.order_by[0].column || "");
-              setVqOrderDir(v.order_by[0].direction || "DESC");
-            } else {
-              // Multiple orders
-              const loadedOrders = v.order_by.map((o, idx) => ({
-                id: Date.now() + idx + 4000,
-                column: o.column || "",
-                direction: o.direction || "DESC",
-              }));
-              setVqOrderBys(loadedOrders);
-            }
-          }
-          
-          setVqLimit(v.limit ? String(v.limit) : "100");
-          setChartType(w.chart_type || "bar");
-        }, 100);
-      })
-      .catch((err) => {
-        console.error("Failed to load widget for edit:", err);
-      });
-  }, [editWidgetId]);
+  // Widget query editing disabled - users should delete and recreate widgets instead
 
   // -- Run query async via Flask API --
   async function runQueryAsync() {
@@ -531,7 +725,9 @@ function HomeContent() {
         setJobResult(data.result || null);
         done = true;
       } else if (data.state === "FAILURE") {
-        setJobError(data.error || "Unknown error");
+        const errorMsg = data.error || "Unknown error";
+        const parsedError = parseSqlError(errorMsg);
+        setJobError(parsedError);
         done = true;
       } else {
         setJobError(`Unexpected state: ${data.state}`);
@@ -544,34 +740,197 @@ function HomeContent() {
   function buildVisualFromState() {
     if (!selectedDsId) throw new Error("Please select a data source.");
     const visual = {};
-    const tableName = (vqTable.trim() || selectedTable || "").trim();
-    if (!tableName) throw new Error("Please choose a table.");
-    visual.table = tableName;
+    
+    // Use vqTables if available, otherwise fall back to legacy fields
+    let mainTable = "";
+    let allColumns = []; // Collect columns from all tables
+    let explicitJoins = []; // JOINs (explicit + auto-created)
+    let hasMultipleTables = false; // Will be set based on tables and joins
+    
+    if (vqTables && vqTables.length > 0) {
+      // Use first table as main table
+      const firstTable = vqTables[0];
+      mainTable = firstTable.table?.trim() || "";
+      
+      // First, build the list of explicit JOINs
+      if (vqJoins && vqJoins.length > 0) {
+        explicitJoins.push(...vqJoins
+          .filter((j) => j.leftTable && j.table && j.leftCol && j.rightCol)
+          .map((j) => {
+            const leftTable = j.leftTable.trim();
+            const joinTable = j.table.trim();
+            const leftCol = j.leftCol.trim();
+            const rightCol = j.rightCol.trim();
+            
+            // Qualify column names with table names to avoid ambiguity
+            // Only qualify if not already qualified (doesn't contain a dot)
+            const qualifiedLeft = (!leftCol.includes('.')) 
+              ? `${leftTable}.${leftCol}` 
+              : leftCol;
+            const qualifiedRight = (!rightCol.includes('.')) 
+              ? `${joinTable}.${rightCol}` 
+              : rightCol;
+            
+            return {
+              type: j.type || "INNER",
+              table: joinTable,
+              on: {
+                left: qualifiedLeft,
+                right: qualifiedRight,
+              },
+            };
+          }));
+      }
+      
+      // Auto-create JOINs for tables in vqTables that have selected columns but aren't explicitly joined
+      // This must happen BEFORE we collect columns, so columns from auto-joined tables are included
+      if (vqTables.length > 1) {
+        const joinedTableSet = new Set(explicitJoins.map(j => j.table));
+        
+        vqTables.slice(1).forEach((vt) => {
+          const tableName = vt.table?.trim();
+          if (tableName && vt.columns && vt.columns.length > 0 && !vt.columns.includes("*")) {
+            // Table has selected columns and is not explicitly joined
+            if (!joinedTableSet.has(tableName)) {
+              // Try to find a common column name for auto-join
+              const mainTableCols = vqTables[0].table ? (joinedTableColumns[vqTables[0].table] || tableColumns) : tableColumns;
+              const joinTableCols = joinedTableColumns[tableName] || [];
+              
+              // Look for common column names (like "id", "customer_id", etc.)
+              let leftCol = "";
+              let rightCol = "";
+              
+              // Try to find matching column names
+              const commonPatterns = ["id", "customer_id", "order_id", "user_id", "category_id"];
+              for (const pattern of commonPatterns) {
+                const mainCol = mainTableCols.find(c => c.name.toLowerCase().includes(pattern));
+                const joinCol = joinTableCols.find(c => c.name.toLowerCase().includes(pattern));
+                if (mainCol && joinCol) {
+                  leftCol = mainCol.name;
+                  rightCol = joinCol.name;
+                  break;
+                }
+              }
+              
+              // If no common pattern found, use first available columns
+              if (!leftCol && mainTableCols.length > 0 && joinTableCols.length > 0) {
+                leftCol = mainTableCols[0].name;
+                rightCol = joinTableCols[0].name;
+              }
+              
+              // Only add join if we found columns
+              if (leftCol && rightCol) {
+                // Qualify column names with table names to avoid ambiguity
+                const qualifiedLeft = mainTable ? `${mainTable}.${leftCol}` : leftCol;
+                const qualifiedRight = tableName ? `${tableName}.${rightCol}` : rightCol;
+                
+                explicitJoins.push({
+                  type: "INNER",
+                  table: tableName,
+                  on: {
+                    left: qualifiedLeft,
+                    right: qualifiedRight,
+                  },
+                });
+                joinedTableSet.add(tableName);
+              }
+            }
+          }
+        });
+      }
+      
+      // Now get list of joined table names (including auto-joined tables)
+      const joinedTableNames = new Set(explicitJoins.map(j => j.table));
+      
+      // Get all table names from vqTables (for column prefixing)
+      const allTableNames = vqTables.map(vt => vt.table?.trim()).filter(Boolean);
+      hasMultipleTables = vqTables.length > 1 || joinedTableNames.size > 0;
+      
+      // Collect columns from all tables in vqTables
+      // IMPORTANT: Only include columns from tables that are either:
+      // 1. The main table (always included)
+      // 2. Tables that are explicitly joined via vqJoins
+      // This prevents selecting columns from tables that aren't in the query
+      vqTables.forEach((vt, idx) => {
+        if (vt.table && vt.columns && vt.columns.length > 0) {
+          const tableName = vt.table.trim();
+          const isMainTable = idx === 0;
+          const isJoinedTable = joinedTableNames.has(tableName);
+          
+          // Only include columns from main table or explicitly joined tables
+          if (!isMainTable && !isJoinedTable) {
+            // Skip this table - it's not joined, so we can't select from it
+            // This prevents the "missing FROM-clause entry" error
+            return;
+          }
+          
+          // If "*" is selected, skip this table's columns (means SELECT * for this table)
+          if (vt.columns.includes("*")) {
+            // Don't add any columns for this table - "*" means all columns
+            return;
+          }
+          
+          // Get the actual columns for this table to validate
+          const tableCols = isMainTable 
+            ? tableColumns 
+            : (joinedTableColumns[tableName] || []);
+          
+          vt.columns.forEach((col) => {
+            if (col && col.trim()) {
+              // Verify column exists in this table (basic validation)
+              const colExists = tableCols.some(c => c.name === col.trim());
+              if (!colExists && tableCols.length > 0) {
+                // Column doesn't exist in this table - skip it to avoid errors
+                console.warn(`Column "${col.trim()}" not found in table "${tableName}", skipping`);
+                return;
+              }
+              
+              // When multiple tables are involved, always qualify columns with table names
+              // to avoid ambiguity and make the query clearer
+              if (hasMultipleTables) {
+                // Always prefix with table name when multiple tables are present
+                allColumns.push(`${tableName}.${col.trim()}`);
+              } else {
+                // Single table query - no need to qualify
+                allColumns.push(col.trim());
+              }
+            }
+          });
+        }
+      });
+    } else {
+      // Fallback to legacy fields
+      mainTable = (vqTable.trim() || selectedTable || "").trim();
+      if (vqColumns.trim()) {
+        allColumns = vqColumns.split(",").map((c) => c.trim()).filter(Boolean);
+      }
+    }
+    
+    if (!mainTable) throw new Error("Please choose a table.");
+    visual.table = mainTable;
 
     // DISTINCT
     if (vqDistinct) {
       visual.distinct = true;
     }
 
-    // Columns
-    if (vqColumns.trim()) {
+    // Columns - include all selected columns from all tables
+    if (allColumns.length > 0) {
+      visual.columns = allColumns;
+    } else if (vqColumns.trim() && !vqTables?.length) {
+      // Legacy fallback
       const cols = vqColumns.split(",").map((c) => c.trim()).filter(Boolean);
-      if (cols.length > 0) visual.columns = cols;
+      if (cols.length > 0 && !cols.includes("*")) visual.columns = cols;
     }
 
-    // JOINs
-    if (vqJoins && vqJoins.length > 0) {
-      const joins = vqJoins
-        .filter((j) => j.table && j.leftCol && j.rightCol)
-        .map((j) => ({
-          type: j.type || "INNER",
-          table: j.table.trim(),
-          on: {
-            left: j.leftCol.trim(),
-            right: j.rightCol.trim(),
-          },
-        }));
-      if (joins.length > 0) visual.joins = joins;
+    // JOINs - use the explicitJoins that were already created earlier (including auto-joins)
+    // The explicitJoins array was populated in the vqTables block above
+    if (explicitJoins && explicitJoins.length > 0) {
+      visual.joins = explicitJoins;
+      // If we have joins, we have multiple tables
+      if (!hasMultipleTables) {
+        hasMultipleTables = true;
+      }
     }
 
     // Build filters from multiple filters array OR legacy single filter
@@ -610,24 +969,170 @@ function HomeContent() {
     if (vqAggregations && vqAggregations.length > 0) {
       const aggs = vqAggregations
         .filter((a) => a.func)
-        .map((a) => ({
-          type: a.func.toLowerCase(),
-          column: a.column?.trim() || "*",
-          as: a.alias?.trim() || `${a.func.toLowerCase()}_${(a.column || "all").replace(/[^a-zA-Z0-9_]/g, "")}`,
-        }));
+        .map((a) => {
+          let col = a.column?.trim() || "";
+          const funcUpper = a.func.toUpperCase();
+          
+          // Validate: Only COUNT can use "*", other functions need a column
+          if (!col && funcUpper !== "COUNT" && funcUpper !== "COUNT DISTINCT") {
+            // Skip invalid aggregation (SUM/AVG/MIN/MAX without column)
+            return null;
+          }
+          
+          // If no column specified and it's COUNT, use "*"
+          if (!col && (funcUpper === "COUNT" || funcUpper === "COUNT DISTINCT")) {
+            col = "*";
+          }
+          
+          // If column is not "*" and multiple tables are involved, qualify it with table name
+          if (col !== "*" && col && hasMultipleTables && !col.includes('.')) {
+            // Try to find which table this column belongs to
+            let foundTable = null;
+            // Check main table first
+            if (tableColumns.some(c => c.name === col)) {
+              foundTable = mainTable;
+            } else {
+              // Check joined tables
+              for (const [tableName, cols] of Object.entries(joinedTableColumns)) {
+                if (cols.some(c => c.name === col)) {
+                  foundTable = tableName;
+                  break;
+                }
+              }
+            }
+            if (foundTable) {
+              col = `${foundTable}.${col}`;
+            }
+          }
+          
+          return {
+            type: funcUpper === "COUNT DISTINCT" ? "count_distinct" : a.func.toLowerCase(),
+            column: col || "*",
+            as: a.alias?.trim() || `${a.func.toLowerCase()}_${(a.column || "all").replace(/[^a-zA-Z0-9_]/g, "")}`,
+          };
+        })
+        .filter(Boolean); // Remove null entries (invalid aggregations)
       if (aggs.length > 0) visual.aggregations = aggs;
     } else if (vqAggFunc) {
       // Legacy single aggregation
-      const col = vqAggColumn.trim() || "*";
+      let col = vqAggColumn.trim() || "";
+      const funcUpper = vqAggFunc.toUpperCase();
+      
+      // Validate: Only COUNT can use "*", other functions need a column
+      if (!col && funcUpper !== "COUNT" && funcUpper !== "COUNT DISTINCT") {
+        // Skip invalid aggregation
+        return visual;
+      }
+      
+      // If no column specified and it's COUNT, use "*"
+      if (!col && (funcUpper === "COUNT" || funcUpper === "COUNT DISTINCT")) {
+        col = "*";
+      }
+      
+      // If column is not "*" and multiple tables are involved, qualify it with table name
+      if (col !== "*" && col && hasMultipleTables && !col.includes('.')) {
+        // Try to find which table this column belongs to
+        let foundTable = null;
+        if (tableColumns.some(c => c.name === col)) {
+          foundTable = mainTable;
+        } else {
+          for (const [tableName, cols] of Object.entries(joinedTableColumns)) {
+            if (cols.some(c => c.name === col)) {
+              foundTable = tableName;
+              break;
+            }
+          }
+        }
+        if (foundTable) {
+          col = `${foundTable}.${col}`;
+        }
+      }
       const aliasBase = vqAggFunc.toLowerCase();
       const alias = col === "*" ? `${aliasBase}_rows` : `${aliasBase}_${col.replace(/[^a-zA-Z0-9_]/g, "")}`;
-      visual.aggregations = [{ type: vqAggFunc.toLowerCase(), column: col === "*" ? "*" : col, as: alias }];
+      visual.aggregations = [{ type: funcUpper === "COUNT DISTINCT" ? "count_distinct" : vqAggFunc.toLowerCase(), column: col === "*" ? "*" : col, as: alias }];
     }
 
-    // Group By
+    // Group By - qualify columns with table names when multiple tables are involved
+    let groupByColumns = [];
     if (vqGroupBy.trim()) {
-      const groups = vqGroupBy.split(",").map((g) => g.trim()).filter(Boolean);
-      if (groups.length > 0) visual.group_by = groups;
+      const groups = vqGroupBy.split(",").map((g) => {
+        const col = g.trim();
+        if (!col) return null;
+        // If multiple tables are involved and column is not already qualified, qualify it
+        if (hasMultipleTables && !col.includes('.')) {
+          // Try to find which table this column belongs to
+          let foundTable = null;
+          if (tableColumns.some(c => c.name === col)) {
+            foundTable = mainTable;
+          } else {
+            for (const [tableName, cols] of Object.entries(joinedTableColumns)) {
+              if (cols.some(c => c.name === col)) {
+                foundTable = tableName;
+                break;
+              }
+            }
+          }
+          if (foundTable) {
+            return `${foundTable}.${col}`;
+          }
+        }
+        return col;
+      }).filter(Boolean);
+      groupByColumns = groups;
+    }
+    
+    // When aggregations are present, automatically add non-aggregated columns to GROUP BY
+    // This ensures SQL compliance: all non-aggregated columns must be in GROUP BY
+    if (visual.aggregations && visual.aggregations.length > 0 && visual.columns && visual.columns.length > 0) {
+      // Get all columns used in aggregations (normalized - extract just column name)
+      const aggregationColumnNames = new Set(
+        visual.aggregations
+          .map(agg => {
+            const col = agg.column;
+            if (col === "*") return null;
+            // Extract column name (e.g., "order_items.quantity" -> "quantity", or just "quantity" -> "quantity")
+            const parts = col.split('.');
+            return parts.length > 1 ? parts[parts.length - 1] : col;
+          })
+          .filter(Boolean)
+      );
+      
+      // Add all non-aggregated columns to GROUP BY
+      visual.columns.forEach(col => {
+        // Extract column name for comparison
+        const colParts = col.split('.');
+        const colNameOnly = colParts.length > 1 ? colParts[colParts.length - 1] : col;
+        
+        // Skip if this column name is used in an aggregation
+        if (!aggregationColumnNames.has(colNameOnly)) {
+          // Check if this exact column is already in GROUP BY
+          const alreadyInGroupBy = groupByColumns.some(gb => {
+            // Exact match
+            if (gb === col) return true;
+            // Match by column name (handle both qualified and unqualified)
+            const gbParts = gb.split('.');
+            const gbNameOnly = gbParts.length > 1 ? gbParts[gbParts.length - 1] : gb;
+            return gbNameOnly === colNameOnly;
+          });
+          
+          if (!alreadyInGroupBy) {
+            groupByColumns.push(col);
+          }
+        }
+      });
+    }
+    
+    if (groupByColumns.length > 0) {
+      visual.group_by = groupByColumns;
+    }
+    
+    // When aggregations are present but no regular columns selected,
+    // automatically include GROUP BY columns in SELECT so they appear in results
+    // This is needed for proper widget display in dashboards
+    if (visual.aggregations && visual.aggregations.length > 0 && (!visual.columns || visual.columns.length === 0)) {
+      if (groupByColumns.length > 0) {
+        visual.columns = [...groupByColumns];
+      }
     }
 
     // HAVING clause
@@ -694,14 +1199,24 @@ function HomeContent() {
 
       if (!resp.ok) {
         const text = await resp.text();
-        throw new Error(`Backend error (${resp.status}): ${text}`);
+        let errorMessage = text;
+        try {
+          const errorData = JSON.parse(text);
+          if (errorData.error) {
+            errorMessage = errorData.error;
+          }
+        } catch (e) {
+          // Not JSON, use text as-is
+        }
+        throw new Error(errorMessage);
       }
       const data = await resp.json();
       setVqSql(data.sql || "");
       setJobResult(data.result || null);
       setJobState("VISUAL_PREVIEW_SUCCESS");
     } catch (err) {
-      setVqError(err.message);
+      const parsedError = parseSqlError(err.message);
+      setVqError(parsedError);
       setJobState("VISUAL_PREVIEW_ERROR");
     } finally {
       setVqLoading(false);
@@ -714,7 +1229,9 @@ function HomeContent() {
       setJobError("Please enter a SQL query.");
       return;
     }
-    if (!sqlDataSourceId) {
+    // Check if either sqlDataSourceId or selectedDsId is set
+    const dsId = sqlDataSourceId || selectedDsId;
+    if (!dsId) {
       setJobError("Please select a data source.");
       return;
     }
@@ -726,11 +1243,17 @@ function HomeContent() {
     setAccessDenied(false);
 
     try {
+      // DataSourceV2 uses UUID strings, not integers
+      const dsId = sqlDataSourceId || selectedDsId;
+      if (!dsId) {
+        throw new Error("Please select a data source.");
+      }
+      
       const resp = await fetch("http://127.0.0.1:8000/api/sql/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ data_source_id: Number(sqlDataSourceId), sql: sqlQuery }),
+        body: JSON.stringify({ data_source_id: dsId, sql: sqlQuery }),
       });
       
       // Handle RBAC: 403 means user doesn't have permission
@@ -743,7 +1266,16 @@ function HomeContent() {
       
       if (!resp.ok) {
         const text = await resp.text();
-        throw new Error(`SQL error (${resp.status}): ${text}`);
+        let errorMessage = text;
+        try {
+          const errorData = JSON.parse(text);
+          if (errorData.error) {
+            errorMessage = errorData.error;
+          }
+        } catch (e) {
+          // Not JSON, use text as-is
+        }
+        throw new Error(errorMessage);
       }
       const data = await resp.json();
       
@@ -766,7 +1298,8 @@ function HomeContent() {
       setJobResult(result);
       setJobState("SQL_SUCCESS");
     } catch (err) {
-      setJobError(err.message);
+      const parsedError = parseSqlError(err.message);
+      setJobError(parsedError);
       setJobState("SQL_ERROR");
     } finally {
       setJobLoading(false);
@@ -790,12 +1323,14 @@ function HomeContent() {
       if (queryMode === "sql") {
         // SQL Mode: save raw SQL query
         if (!sqlQuery.trim()) throw new Error("Please enter a SQL query.");
-        if (!sqlDataSourceId) throw new Error("Please select a data source.");
+        // DataSourceV2 uses UUID strings, not integers
+        const dsId = sqlDataSourceId || selectedDsId;
+        if (!dsId) throw new Error("Please select a data source.");
         
         payload = {
           title,
           description: widgetDescription || "",
-          data_source_id: Number(sqlDataSourceId),
+          data_source_id: dsId,
           chart_type: chartType,
           // Save the raw SQL in visual_json with a special flag
           visual_json: {
@@ -815,7 +1350,7 @@ function HomeContent() {
         payload = {
           title,
           description: widgetDescription || "",
-          data_source_id: Number(selectedDsId),
+          data_source_id: selectedDsId, // DataSourceV2 uses UUID strings, not integers
           chart_type: chartType,
           // Save the generated SQL from Schema Designer
           visual_json: {
@@ -863,7 +1398,7 @@ function HomeContent() {
         throw new Error(`Widget save error (${resp.status}): ${text}`);
       }
       const data = await resp.json();
-      setWidgetSaveSuccess(`Widget saved successfully (id=${data.id})`);
+      showToast("Widget saved successfully!", "success");
       setTimeout(() => {
         window.location.href = `/dashboards/${selectedDashboardId}`;
       }, 1500);
@@ -889,17 +1424,20 @@ function HomeContent() {
       if (queryMode === "sql") {
         // SQL Editor mode
         sql = sqlQuery.trim();
-        dsId = sqlDataSourceId ? Number(sqlDataSourceId) : null;
+        // DataSourceV2 uses UUID strings, not integers
+        dsId = sqlDataSourceId || selectedDsId || null;
       } else if (queryMode === "schema") {
         // Schema Designer mode - SQL is stored in sqlQuery via onQueryChange
         sql = sqlQuery.trim();
-        dsId = selectedDsId ? Number(selectedDsId) : null;
+        // DataSourceV2 uses UUID strings, not integers
+        dsId = selectedDsId || null;
       } else {
         // Visual Builder mode - build SQL from visual_json
         const visual = buildVisualFromState();
         // We'll save the visual as a representation, backend can convert to SQL
         sql = `-- Visual Query\n-- Table: ${visual.table}\n-- Columns: ${visual.columns?.join(', ')}\nSELECT ${visual.columns?.join(', ') || '*'} FROM ${visual.table}`;
-        dsId = selectedDsId ? Number(selectedDsId) : null;
+        // DataSourceV2 uses UUID strings, not integers
+        dsId = selectedDsId || null;
       }
       
       if (!sql) throw new Error("No query to save. Please build or write a query first.");
@@ -930,7 +1468,7 @@ function HomeContent() {
       // Refresh the queries list
       loadQueries();
       
-      alert("Query saved successfully!");
+      showToast("Query saved successfully!", "success");
     } catch (err) {
       setSaveQueryError(err.message);
     } finally {
@@ -938,27 +1476,7 @@ function HomeContent() {
     }
   }
 
-  // -- Save changes to existing widget --
-  async function saveEditWidget() {
-    if (!editWidgetId) return;
-    try {
-      const visual = buildVisualFromState();
-      const payload = { chart_type: chartType, visual_json: visual };
-      const resp = await fetch(`http://127.0.0.1:8000/api/widgets/${editWidgetId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!resp.ok) {
-        const text = await resp.text();
-        throw new Error(text);
-      }
-      const redirectDashboard = editDashboardId || "1";
-      window.location.href = `/dashboards/${redirectDashboard}`;
-    } catch (err) {
-      alert("Error saving widget: " + err.message);
-    }
-  }
+  // Widget query editing disabled - users should delete and recreate widgets instead
 
   // Helper: handle clicking a column
   function handleColumnClick(colName) {
@@ -1004,12 +1522,10 @@ function HomeContent() {
     <Layout activeSection="query-builder">
       <div className="page-header">
         <h1 className="page-title">
-          {editWidgetId ? "Edit Widget Data" : "Query Builder"}
+          Query Builder
         </h1>
         <p className="page-subtitle">
-          {editWidgetId
-            ? "Modify the data query for your widget"
-            : "Build and execute queries across your connected data sources"}
+          Build and execute queries across your connected data sources
         </p>
           </div>
 
@@ -1028,11 +1544,13 @@ function HomeContent() {
                   className="form-select"
                 value={selectedDsId ?? ""}
                   onChange={(e) => {
-                    const dsId = e.target.value ? Number(e.target.value) : null;
+                    // DataSourceV2 uses UUID strings, not integers
+                    const dsId = e.target.value || null;
                     setSelectedDsId(dsId);
                     setSqlDataSourceId(e.target.value || "");
                 }}
               >
+                <option value="">Select a data source...</option>
                 {dataSources.map((ds) => (
                   <option key={ds.id} value={ds.id}>
                     {ds.name} ({ds.engine})
@@ -1071,315 +1589,748 @@ function HomeContent() {
         <div className="card-body">
           {/* Visual Builder Mode */}
           {queryMode === "visual" && (
-            <div className="query-builder-layout">
-              {/* Schema Browser */}
-              <div>
-                {/* Trino Multi-Catalog Banner */}
-                {isTrinoDataSource && trinoCatalogs.length > 0 && (
-                  <div style={{
-                    padding: "8px 12px",
-                    background: "linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(14, 165, 233, 0.1))",
-                    border: "1px solid rgba(99, 102, 241, 0.2)",
-                    borderRadius: "var(--radius-md)",
-                    marginBottom: "12px",
-                    fontSize: "12px",
-                  }}>
-                    <div style={{ fontWeight: "600", color: "var(--accent-blue)", marginBottom: "4px" }}>
-                      Trino Federated Queries
-                    </div>
-                    <div style={{ color: "var(--text-secondary)" }}>
-                      {trinoCatalogs.length} catalogs available. Use <code style={{ background: "var(--bg-tertiary)", padding: "1px 4px", borderRadius: "3px" }}>catalog.schema.table</code> for cross-database JOINs.
-                    </div>
+            <div style={{ width: "100%" }}>
+              {/* Trino Multi-Catalog Banner */}
+              {isTrinoDataSource && trinoCatalogs.length > 0 && (
+                <div style={{
+                  padding: "12px 16px",
+                  background: "linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(14, 165, 233, 0.1))",
+                  border: "1px solid rgba(99, 102, 241, 0.2)",
+                  borderRadius: "var(--radius-md)",
+                  marginBottom: "16px",
+                  fontSize: "12px",
+                }}>
+                  <div style={{ fontWeight: "600", color: "var(--accent-blue)", marginBottom: "4px" }}>
+                    Trino Federated Queries
                   </div>
-                )}
-                
-                <label className="form-label">Tables {isTrinoDataSource && `(${trinoCatalogs.length} catalogs)`}</label>
-                <div className="schema-browser">
-              {tablesLoading && (
-                    <div className="schema-item">
-                      <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Loading...</span>
-                    </div>
+                  <div style={{ color: "var(--text-secondary)" }}>
+                    {trinoCatalogs.length} catalogs available. Use <code style={{ background: "var(--bg-tertiary)", padding: "1px 4px", borderRadius: "3px" }}>catalog.schema.table</code> for cross-database JOINs.
+                  </div>
+                </div>
               )}
-              {tablesError && (
-                    <div className="schema-item">
-                      <span style={{ fontSize: "12px", color: "var(--accent-red)" }}>{tablesError}</span>
-                    </div>
-                  )}
-              {!tablesLoading && !tablesError && tables.length === 0 && !isTrinoDataSource && (
-                    <div className="schema-item">
-                      <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>No tables found</span>
-                    </div>
-                  )}
+
+              {/* Query Form - Main Content */}
+              <div style={{ width: "100%" }}>
+                {/* Basic Query Settings - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-blue)" }}>{VisualBuilderIcons.document}</span>}
+                    title="Basic Query Settings"
+                    collapsed={sectionsCollapsed.basic}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, basic: !sectionsCollapsed.basic })}
+                    actionButton={
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!selectedDsId) {
+                            alert("Please select a data source first");
+                            return;
+                          }
+                          setVqTables([...vqTables, { id: Date.now(), table: "", columns: [] }]);
+                        }}
+                        style={{ 
+                          fontSize: "12px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px"
+                        }}
+                        disabled={!selectedDsId}
+                        title={!selectedDsId ? "Select a data source first" : "Add another table"}
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="16" />
+                          <line x1="8" y1="12" x2="16" y2="12" />
+                        </svg>
+                        Add Table
+                      </button>
+                    }
+                  />
                   
-                  {/* For Trino: Show tables grouped by catalog */}
-                  {isTrinoDataSource && allTrinoTables.length > 0 ? (
-                    <>
-                      {trinoCatalogs.map((catalog) => {
-                        const catalogTables = allTrinoTables.filter(t => t.catalog === catalog.name);
-                        if (catalogTables.length === 0) return null;
-                        return (
-                          <div key={catalog.name}>
-                            <div style={{
-                              padding: "6px 8px",
-                              fontSize: "11px",
-                              fontWeight: "600",
-                              color: "var(--text-secondary)",
-                              textTransform: "uppercase",
-                              letterSpacing: "0.5px",
-                              borderBottom: "1px solid var(--border-subtle)",
-                              background: "var(--bg-tertiary)",
-                              position: "sticky",
-                              top: 0,
+                  {!sectionsCollapsed.basic && (
+                  <div>
+                    {vqTables.length === 0 ? (
+                      <div style={{ 
+                        padding: "16px", 
+                        background: "var(--bg-tertiary)", 
+                        borderRadius: "var(--radius-md)", 
+                        fontSize: "13px", 
+                        color: "var(--text-tertiary)",
+                        textAlign: "center",
+                        border: "1px dashed var(--border-default)",
+                        marginBottom: "12px"
+                      }}>
+                        {!selectedDsId ? (
+                          "Please select a data source first"
+                        ) : (
+                          "No tables selected. Click \"Add Table\" to start building your query."
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "12px" }}>
+                        {vqTables.map((vt) => {
+                          const tableCols = joinedTableColumns[vt.table] || tableColumns;
+                          return (
+                            <div key={vt.id} style={{ 
+                              padding: "16px", 
+                              background: "var(--bg-tertiary)", 
+                              borderRadius: "var(--radius-md)",
+                              border: "1px solid var(--border-default)"
                             }}>
-                              {catalog.name} ({catalogTables.length})
-                            </div>
-                            {catalogTables.map((t) => (
-                              <div
-                                key={t.fullName}
-                                className={`schema-item ${vqTable === t.fullName ? "selected" : ""}`}
-                                onClick={() => {
-                                  setSelectedTable(t.table);
-                                  setVqTable(t.fullName);
-                                  // For cross-catalog queries, we need full table name
-                                }}
-                                title={`Click to use: ${t.fullName}`}
-                              >
-                                {Icons.table}
-                                <span className="schema-name">{t.table}</span>
+                              <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "12px" }}>
+                                <div style={{ flex: 1 }}>
+                                  <label className="form-label" style={{ marginBottom: "6px" }}>Table</label>
+                                  <select
+                                    className="form-select"
+                                    value={vt.table}
+                                    onChange={(e) => {
+                                      const tableName = e.target.value;
+                                      const updated = vqTables.map((x) => x.id === vt.id ? { ...x, table: tableName, columns: [] } : x);
+                                      setVqTables(updated);
+                                      // Load columns for this table
+                                      if (tableName && selectedDsId) {
+                                        // Always load columns for joined tables (works for all tables)
+                                        loadColumnsForJoinedTable(selectedDsId, tableName, vt.id);
+                                        // Also update main table columns if this is the first table
+                                        if (vqTables.length === 1 || vt.id === vqTables[0].id) {
+                                          loadColumnsForTable(selectedDsId, tableName);
+                                          setVqTable(tableName);
+                                          setSelectedTable(tableName);
+                                        }
+                                      }
+                                    }}
+                                    style={{ width: "100%" }}
+                                  >
+                                    <option value="">Select a table...</option>
+                                    {isTrinoDataSource && allTrinoTables.length > 0 ? (
+                                      trinoCatalogs.map((catalog) => {
+                                        const catalogTables = allTrinoTables.filter(t => t.catalog === catalog.name);
+                                        if (catalogTables.length === 0) return null;
+                                        return (
+                                          <optgroup key={catalog.name} label={`${catalog.name} (${catalogTables.length})`}>
+                                            {catalogTables.map((t) => (
+                                              <option key={t.fullName} value={t.fullName}>{t.table}</option>
+                                            ))}
+                                          </optgroup>
+                                        );
+                                      })
+                                    ) : (
+                                      tables.map((t) => (
+                                        <option key={`${t.schema}.${t.table}`} value={t.table}>{t.table}</option>
+                                      ))
+                                    )}
+                                  </select>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ color: "var(--accent-red)", padding: "4px 8px", marginTop: "24px" }}
+                                  onClick={() => {
+                                    setVqTables(vqTables.filter((x) => x.id !== vt.id));
+                                    // If this was the main table, clear it
+                                    if (vt.table === vqTable) {
+                                      setVqTable("");
+                                      setSelectedTable("");
+                                      setTableColumns([]);
+                                    }
+                                  }}
+                                  title="Remove this table"
+                                >
+                                  ✕
+                                </button>
                               </div>
-                            ))}
-                          </div>
-                        );
-                      })}
-                    </>
-                  ) : (
-                    // For non-Trino: Show simple table list
-                    !tablesLoading && !tablesError && tables.map((t) => (
-                    <div
-                        key={`${t.schema}.${t.table}`}
-                      className={`schema-item ${selectedTable === t.table ? "selected" : ""}`}
-                          onClick={() => {
-                            setSelectedTable(t.table);
-                            setVqTable(t.table);
-                            loadColumnsForTable(selectedDsId, t.table);
-                          }}
-                    >
-                      {Icons.table}
-                      <span className="schema-name">{t.table}</span>
+                              {vt.table && (
+                                <div>
+                                  <label className="form-label" style={{ marginBottom: "6px" }}>
+                                    Columns {vt.columns.length > 0 && !vt.columns.includes("*") && (
+                                      <span style={{ fontSize: "11px", fontWeight: "400", color: "var(--text-tertiary)", marginLeft: "6px" }}>
+                                        ({vt.columns.length} selected)
+                                      </span>
+                                    )}
+                                  </label>
+                                  
+                                  {/* Column selection - using checkboxes for better UX */}
+                                  <div style={{
+                                    border: "1px solid var(--border-default)",
+                                    borderRadius: "var(--radius-md)",
+                                    padding: "8px",
+                                    background: "var(--bg-primary)",
+                                    height: "200px",
+                                    overflowY: "auto",
+                                    overflowX: "hidden",
+                                    marginBottom: "8px",
+                                    scrollbarWidth: "thin",
+                                    scrollbarColor: "var(--border-default) transparent"
+                                  }}>
+                                    <label style={{ 
+                                      display: "flex", 
+                                      alignItems: "center", 
+                                      gap: "8px", 
+                                      padding: "6px 8px",
+                                      cursor: "pointer",
+                                      borderRadius: "var(--radius-sm)",
+                                      marginBottom: "4px",
+                                      fontWeight: 500,
+                                      background: vt.columns.includes("*") ? "var(--accent-blue)" : "transparent",
+                                      color: vt.columns.includes("*") ? "white" : "var(--text-primary)"
+                                    }}>
+                                      <input
+                                        type="checkbox"
+                                        checked={vt.columns.includes("*")}
+                                        onChange={(e) => {
+                                          const updated = vqTables.map((x) => {
+                                            if (x.id === vt.id) {
+                                              return { ...x, columns: e.target.checked ? ["*"] : [] };
+                                            }
+                                            return x;
+                                          });
+                                          setVqTables(updated);
+                                          // Update legacy field for first table
+                                          const firstTable = updated.find(x => x.id === vt.id);
+                                          if (updated.length === 1 && firstTable) {
+                                            setVqColumns(e.target.checked ? "*" : "");
+                                          }
+                                        }}
+                                        style={{ width: "16px", height: "16px", cursor: "pointer" }}
+                                      />
+                                      <span>* (all columns)</span>
+                                    </label>
+                                    
+                                    {tableCols.map((col) => (
+                                      <label
+                                        key={col.name}
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: "8px",
+                                          padding: "6px 8px",
+                                          cursor: "pointer",
+                                          borderRadius: "var(--radius-sm)",
+                                          background: vt.columns.includes(col.name) ? "rgba(59, 130, 246, 0.1)" : "transparent",
+                                          color: vt.columns.includes(col.name) ? "var(--accent-blue)" : "var(--text-primary)"
+                                        }}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={vt.columns.includes(col.name)}
+                                          disabled={vt.columns.includes("*")}
+                                          onChange={(e) => {
+                                            const currentCols = vt.columns.filter(c => c !== "*");
+                                            let newCols;
+                                            if (e.target.checked) {
+                                              newCols = [...currentCols, col.name];
+                                            } else {
+                                              newCols = currentCols.filter(c => c !== col.name);
+                                            }
+                                            
+                                            const updated = vqTables.map((x) => {
+                                              if (x.id === vt.id) {
+                                                return { ...x, columns: newCols };
+                                              }
+                                              return x;
+                                            });
+                                            setVqTables(updated);
+                                            
+                                            // Update legacy field for first table
+                                            const firstTable = updated.find(x => x.id === vt.id);
+                                            if (updated.length === 1 && firstTable) {
+                                              setVqColumns(firstTable.columns.join(", "));
+                                            }
+                                          }}
+                                          style={{ width: "16px", height: "16px", cursor: "pointer" }}
+                                        />
+                                        <span style={{ fontSize: "13px" }}>
+                                          {col.name}
+                                          {col.data_type && (
+                                            <span style={{ color: "var(--text-tertiary)", marginLeft: "6px", fontSize: "11px" }}>
+                                              ({col.data_type})
+                                            </span>
+                                          )}
+                                        </span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                  
+                                  {/* Selected columns display */}
+                                  {vt.columns.length > 0 && !vt.columns.includes("*") && (
+                                    <div style={{ marginTop: "8px" }}>
+                                      <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
+                                        Selected columns:
+                                      </div>
+                                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                                        {vt.columns.map((col) => (
+                                          <span
+                                            key={col}
+                                            style={{
+                                              padding: "4px 10px",
+                                              background: "var(--accent-blue)",
+                                              color: "white",
+                                              borderRadius: "var(--radius-md)",
+                                              fontSize: "12px",
+                                              display: "inline-flex",
+                                              alignItems: "center",
+                                              gap: "6px",
+                                              fontWeight: 500
+                                            }}
+                                          >
+                                            {col}
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const updated = vqTables.map((x) => 
+                                                  x.id === vt.id ? { ...x, columns: x.columns.filter(c => c !== col) } : x
+                                                );
+                                                setVqTables(updated);
+                                                // Update legacy field for first table
+                                                const firstTable = updated.find(x => x.id === vt.id);
+                                                if (updated.length === 1 && firstTable) {
+                                                  setVqColumns(firstTable.columns.join(", "));
+                                                }
+                                              }}
+                                              style={{
+                                                background: "rgba(255, 255, 255, 0.3)",
+                                                border: "none",
+                                                color: "white",
+                                                cursor: "pointer",
+                                                padding: "0 4px",
+                                                borderRadius: "3px",
+                                                fontSize: "14px",
+                                                lineHeight: 1,
+                                                fontWeight: "bold"
+                                              }}
+                                            >
+                                              ×
+                                            </button>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  
+                                  {vt.columns.includes("*") && (
+                                    <div style={{ 
+                                      marginTop: "8px", 
+                                      padding: "8px", 
+                                      background: "rgba(59, 130, 246, 0.1)", 
+                                      borderRadius: "var(--radius-md)",
+                                      fontSize: "12px",
+                                      color: "var(--accent-blue)"
+                                    }}>
+                                      ✓ All columns selected
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    
+                    {/* Limit and Distinct */}
+                    <div className="form-row" style={{ flexWrap: "wrap", gap: "12px" }}>
+                      <div className="form-group" style={{ flex: "0 0 120px" }}>
+                        <label className="form-label" style={{ marginBottom: "6px" }}>Limit</label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          value={vqLimit}
+                          onChange={(e) => setVqLimit(e.target.value)}
+                          placeholder="100"
+                          style={{ width: "100%" }}
+                        />
+                      </div>
+                      <div className="form-group" style={{ flex: "0 0 auto", display: "flex", alignItems: "flex-end", paddingBottom: "8px" }}>
+                        <label style={{ 
+                          display: "flex", 
+                          alignItems: "center", 
+                          gap: "8px", 
+                          cursor: "pointer", 
+                          fontSize: "13px", 
+                          color: "var(--text-secondary)",
+                          padding: "8px 12px",
+                          borderRadius: "var(--radius-md)",
+                          background: "var(--bg-tertiary)",
+                          border: "1px solid var(--border-default)"
+                        }}>
+                          <input
+                            type="checkbox"
+                            checked={vqDistinct}
+                            onChange={(e) => setVqDistinct(e.target.checked)}
+                            style={{ width: "16px", height: "16px", cursor: "pointer" }}
+                          />
+                          DISTINCT
+                        </label>
+                      </div>
                     </div>
-                    ))
+                  </div>
                   )}
                 </div>
 
-                {/* Columns for selected table */}
-                {selectedTable && (
-                  <div style={{ marginTop: "16px" }}>
-                    <label className="form-label">Columns</label>
-                    <div className="schema-browser" style={{ maxHeight: "200px" }}>
-                            {columnsLoading && (
-                        <div className="schema-item">
-                          <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Loading...</span>
-                        </div>
-                            )}
-                            {columnsError && (
-                        <div className="schema-item">
-                          <span style={{ fontSize: "12px", color: "var(--accent-red)" }}>{columnsError}</span>
-                        </div>
-                      )}
-                      {!columnsLoading && !columnsError && tableColumns.map((col) => (
-                        <div
-                          key={col.name}
-                          className="schema-item"
-                          onClick={() => handleColumnClick(col.name)}
-                          style={{ cursor: "pointer" }}
-                        >
-                          <span className="schema-name">{col.name}</span>
-                          <span className="schema-count">{col.data_type}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-              )}
-            </div>
-
-              {/* Query Form */}
-            <div>
-                {/* Table, Columns, Limit Row */}
-                <div className="form-row" style={{ flexWrap: "wrap" }}>
-                  <div className="form-group" style={{ flex: "1 1 200px", minWidth: 0 }}>
-                    <label className="form-label">Table</label>
-                  <input
-                      type="text"
-                      className="form-input"
-                    value={vqTable || selectedTable}
-                    onChange={(e) => setVqTable(e.target.value)}
-                    placeholder="e.g. tenants"
+                {/* JOINs Section - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-green)" }}>{VisualBuilderIcons.link}</span>}
+                    title="JOINs"
+                    count={vqJoins.length}
+                    collapsed={sectionsCollapsed.joins}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, joins: !sectionsCollapsed.joins })}
+                    actionButton={
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVqJoins([...vqJoins, { id: Date.now(), type: "INNER", leftTable: "", table: "", leftCol: "", rightCol: "" }]);
+                        }}
+                        style={{ fontSize: "12px" }}
+                        title="Add a JOIN"
+                      >
+                        + Add JOIN
+                      </button>
+                    }
                   />
-                </div>
-                  <div className="form-group" style={{ flex: "2 1 250px", minWidth: 0 }}>
-                    <label className="form-label">Columns</label>
-                  <input
-                      type="text"
-                      className="form-input"
-                    value={vqColumns}
-                    onChange={(e) => setVqColumns(e.target.value)}
-                      placeholder="e.g. id, name, created_at"
-                  />
-                </div>
-                  <div className="form-group" style={{ flex: 1 }}>
-                    <label className="form-label">Limit</label>
-                  <input
-                      type="number"
-                      className="form-input"
-                    value={vqLimit}
-                    onChange={(e) => setVqLimit(e.target.value)}
-                    placeholder="100"
-                  />
-                </div>
-                  <div className="form-group" style={{ display: "flex", alignItems: "flex-end", paddingBottom: "8px" }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: "var(--text-secondary)" }}>
-                      <input
-                        type="checkbox"
-                        checked={vqDistinct}
-                        onChange={(e) => setVqDistinct(e.target.checked)}
-                        style={{ width: "16px", height: "16px" }}
-                      />
-                      DISTINCT
-                    </label>
-                  </div>
-              </div>
-
-                {/* JOINs Section */}
-                <div style={{ marginBottom: "16px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                    <label className="form-label" style={{ margin: 0 }}>JOINs</label>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setVqJoins([...vqJoins, { id: Date.now(), type: "INNER", table: "", leftCol: "", rightCol: "" }])}
-                    >
-                      + Add JOIN
-                    </button>
-                  </div>
                   
+                  {!sectionsCollapsed.joins && (
+                  <div>
+                  
+                  {/* JOINs List */}
                   {vqJoins.length === 0 ? (
-                    <div style={{ padding: "12px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-md)", fontSize: "13px", color: "var(--text-tertiary)" }}>
-                      No JOINs. Click "+ Add JOIN" to combine tables.
+                    <div style={{ 
+                      padding: "16px", 
+                      background: "var(--bg-tertiary)", 
+                      borderRadius: "var(--radius-md)", 
+                      fontSize: "13px", 
+                      color: "var(--text-tertiary)",
+                      textAlign: "center",
+                      border: "1px dashed var(--border-default)"
+                    }}>
+                      No joins defined. Click "+ Add JOIN" to create a join between two tables.
                     </div>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                      {vqJoins.map((j) => (
-                        <div key={j.id} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-md)", flexWrap: "wrap" }}>
-                          <select
-                            className="form-select"
-                            style={{ width: "100px" }}
-                            value={j.type}
-                            onChange={(e) => {
-                              const updated = vqJoins.map((x) => x.id === j.id ? { ...x, type: e.target.value } : x);
-                              setVqJoins(updated);
-                            }}
-                          >
-                            <option value="INNER">INNER JOIN</option>
-                            <option value="LEFT">LEFT JOIN</option>
-                            <option value="RIGHT">RIGHT JOIN</option>
-                            <option value="FULL">FULL JOIN</option>
-                            <option value="CROSS">CROSS JOIN</option>
-                          </select>
-                          {isTrinoDataSource && allTrinoTables.length > 0 ? (
-                            /* Trino mode: Show all tables from all catalogs */
-                            <select
-                              className="form-select"
-                              style={{ flex: 1, minWidth: "180px" }}
-                              value={j.table}
-                              onChange={(e) => {
-                                const updated = vqJoins.map((x) => x.id === j.id ? { ...x, table: e.target.value } : x);
-                                setVqJoins(updated);
-                              }}
-                            >
-                              <option value="">Select table (catalog.schema.table)...</option>
-                              {trinoCatalogs.map((catalog) => {
-                                const catalogTables = allTrinoTables.filter(t => t.catalog === catalog.name);
-                                if (catalogTables.length === 0) return null;
-                                return (
-                                  <optgroup key={catalog.name} label={`${catalog.name} (${catalogTables.length} tables)`}>
-                                    {catalogTables.map((t) => (
-                                      <option key={t.fullName} value={t.fullName}>{t.table}</option>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                      {vqJoins.map((j, idx) => (
+                        <div key={j.id} style={{ 
+                          padding: "16px", 
+                          background: "var(--bg-tertiary)", 
+                          borderRadius: "var(--radius-md)",
+                          border: "1px solid var(--border-default)"
+                        }}>
+                          {/* Join Header */}
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+                            {/* Left Table Selector */}
+                            {isTrinoDataSource && allTrinoTables.length > 0 ? (
+                              <select
+                                className="form-select"
+                                style={{ flex: 1, minWidth: "150px" }}
+                                value={j.leftTable || ""}
+                                onChange={(e) => {
+                                  const tableName = e.target.value;
+                                  const updated = vqJoins.map((x) => x.id === j.id ? { ...x, leftTable: tableName, leftCol: "" } : x);
+                                  setVqJoins(updated);
+                                  if (tableName && selectedDsId) {
+                                    loadColumnsForJoinedTable(selectedDsId, tableName, j.id);
+                                  }
+                                }}
+                              >
+                                <option value="">Select left table...</option>
+                                {vqTables.length > 0 && (
+                                  <optgroup label="Tables in Query">
+                                    {vqTables.map((vt) => (
+                                      vt.table && (
+                                        <option key={`vq_left_${vt.id}`} value={vt.table}>{vt.table}</option>
+                                      )
                                     ))}
                                   </optgroup>
-                                );
-                              })}
-                            </select>
-                          ) : (
-                            /* Non-Trino mode: Show tables from current data source */
+                                )}
+                                {trinoCatalogs.map((catalog) => {
+                                  const catalogTables = allTrinoTables.filter(t => 
+                                    t.catalog === catalog.name && 
+                                    !vqTables.some(vt => vt.table === t.fullName)
+                                  );
+                                  if (catalogTables.length === 0) return null;
+                                  return (
+                                    <optgroup key={catalog.name} label={`${catalog.name} (${catalogTables.length} tables)`}>
+                                      {catalogTables.map((t) => (
+                                        <option key={t.fullName} value={t.fullName}>{t.table}</option>
+                                      ))}
+                                    </optgroup>
+                                  );
+                                })}
+                              </select>
+                            ) : (
+                              <select
+                                className="form-select"
+                                style={{ flex: 1, minWidth: "150px" }}
+                                value={j.leftTable || ""}
+                                onChange={(e) => {
+                                  const tableName = e.target.value;
+                                  const updated = vqJoins.map((x) => x.id === j.id ? { ...x, leftTable: tableName, leftCol: "" } : x);
+                                  setVqJoins(updated);
+                                  if (tableName && selectedDsId) {
+                                    loadColumnsForJoinedTable(selectedDsId, tableName, j.id);
+                                  }
+                                }}
+                              >
+                                <option value="">Select left table...</option>
+                                {vqTables.length > 0 && (
+                                  <optgroup label="Tables in Query">
+                                    {vqTables.map((vt) => (
+                                      vt.table && (
+                                        <option key={`vq_left_${vt.id}`} value={vt.table}>{vt.table}</option>
+                                      )
+                                    ))}
+                                  </optgroup>
+                                )}
+                                {tables.length > 0 && (
+                                  <optgroup label={vqTables.length > 0 ? "Other Tables" : "Available Tables"}>
+                                    {tables
+                                      .filter((t) => !vqTables.some(vt => vt.table === t.table))
+                                      .map((t) => (
+                                        <option key={`${t.schema}.${t.table}`} value={t.table}>{t.table}</option>
+                                      ))}
+                                  </optgroup>
+                                )}
+                              </select>
+                            )}
+                            
                             <select
                               className="form-select"
-                              style={{ flex: 1, minWidth: "120px" }}
-                              value={j.table}
+                              style={{ width: "130px" }}
+                              value={j.type}
                               onChange={(e) => {
-                                const updated = vqJoins.map((x) => x.id === j.id ? { ...x, table: e.target.value } : x);
+                                const updated = vqJoins.map((x) => x.id === j.id ? { ...x, type: e.target.value } : x);
                                 setVqJoins(updated);
                               }}
                             >
-                              <option value="">Select table...</option>
-                              {tables.map((t) => (
-                                <option key={`${t.schema}.${t.table}`} value={t.table}>{t.table}</option>
-                              ))}
+                              <option value="INNER">INNER JOIN</option>
+                              <option value="LEFT">LEFT JOIN</option>
+                              <option value="RIGHT">RIGHT JOIN</option>
+                              <option value="FULL">FULL JOIN</option>
+                              <option value="CROSS">CROSS JOIN</option>
                             </select>
+                            
+                            {/* Right Table Selector */}
+                            {isTrinoDataSource && allTrinoTables.length > 0 ? (
+                              <select
+                                className="form-select"
+                                style={{ flex: 1, minWidth: "150px" }}
+                                value={j.table || ""}
+                                onChange={(e) => {
+                                  const tableName = e.target.value;
+                                  const updated = vqJoins.map((x) => x.id === j.id ? { ...x, table: tableName, rightCol: "" } : x);
+                                  setVqJoins(updated);
+                                  if (tableName && selectedDsId) {
+                                    loadColumnsForJoinedTable(selectedDsId, tableName, j.id);
+                                  }
+                                }}
+                              >
+                                <option value="">Select right table...</option>
+                                {vqTables.length > 0 && (
+                                  <optgroup label="Tables in Query">
+                                    {vqTables.map((vt) => (
+                                      vt.table && (
+                                        <option key={`vq_right_${vt.id}`} value={vt.table}>{vt.table}</option>
+                                      )
+                                    ))}
+                                  </optgroup>
+                                )}
+                                {trinoCatalogs.map((catalog) => {
+                                  const catalogTables = allTrinoTables.filter(t => 
+                                    t.catalog === catalog.name && 
+                                    !vqTables.some(vt => vt.table === t.fullName)
+                                  );
+                                  if (catalogTables.length === 0) return null;
+                                  return (
+                                    <optgroup key={catalog.name} label={`${catalog.name} (${catalogTables.length} tables)`}>
+                                      {catalogTables.map((t) => (
+                                        <option key={t.fullName} value={t.fullName}>{t.table}</option>
+                                      ))}
+                                    </optgroup>
+                                  );
+                                })}
+                              </select>
+                            ) : (
+                              <select
+                                className="form-select"
+                                style={{ flex: 1, minWidth: "150px" }}
+                                value={j.table || ""}
+                                onChange={(e) => {
+                                  const tableName = e.target.value;
+                                  const updated = vqJoins.map((x) => x.id === j.id ? { ...x, table: tableName, rightCol: "" } : x);
+                                  setVqJoins(updated);
+                                  if (tableName && selectedDsId) {
+                                    loadColumnsForJoinedTable(selectedDsId, tableName, j.id);
+                                  }
+                                }}
+                              >
+                                <option value="">Select right table...</option>
+                                {vqTables.length > 0 && (
+                                  <optgroup label="Tables in Query">
+                                    {vqTables.map((vt) => (
+                                      vt.table && (
+                                        <option key={`vq_right_${vt.id}`} value={vt.table}>{vt.table}</option>
+                                      )
+                                    ))}
+                                  </optgroup>
+                                )}
+                                {tables.length > 0 && (
+                                  <optgroup label={vqTables.length > 0 ? "Other Tables" : "Available Tables"}>
+                                    {tables
+                                      .filter((t) => !vqTables.some(vt => vt.table === t.table))
+                                      .map((t) => (
+                                        <option key={`${t.schema}.${t.table}`} value={t.table}>{t.table}</option>
+                                      ))}
+                                  </optgroup>
+                                )}
+                              </select>
+                            )}
+                            
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ color: "var(--accent-red)", padding: "4px 8px" }}
+                              onClick={() => setVqJoins(vqJoins.filter((x) => x.id !== j.id))}
+                              title="Remove this join"
+                            >
+                              ✕
+                            </button>
+                          </div>
+
+                          {/* Join Condition */}
+                          {j.leftTable && j.table && (
+                            <div style={{ 
+                              display: "flex", 
+                              alignItems: "center", 
+                              gap: "12px",
+                              padding: "12px",
+                              background: "var(--bg-primary)",
+                              borderRadius: "var(--radius-md)",
+                              border: "1px solid var(--border-subtle)"
+                            }}>
+                              <div style={{ flex: 1 }}>
+                                <label style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px", display: "block" }}>
+                                  {j.leftTable} column:
+                                </label>
+                                <select
+                                  className="form-select"
+                                  style={{ width: "100%" }}
+                                  value={j.leftCol}
+                                  onChange={(e) => {
+                                    const updated = vqJoins.map((x) => x.id === j.id ? { ...x, leftCol: e.target.value } : x);
+                                    setVqJoins(updated);
+                                  }}
+                                >
+                                  <option value="">Select column...</option>
+                                  {j.leftTable && joinedTableColumns[j.leftTable] ? (
+                                    joinedTableColumns[j.leftTable].map((col) => (
+                                      <option key={col.name} value={col.name}>
+                                        {col.name} {col.data_type && `(${col.data_type})`}
+                                      </option>
+                                    ))
+                                  ) : j.leftTable && tableColumns.length > 0 ? (
+                                    tableColumns.map((col) => (
+                                      <option key={col.name} value={col.name}>
+                                        {col.name} {col.data_type && `(${col.data_type})`}
+                                      </option>
+                                    ))
+                                  ) : (
+                                    <option value="" disabled>Select a table first</option>
+                                  )}
+                                </select>
+                              </div>
+                              <span style={{ color: "var(--text-tertiary)", fontSize: "18px", fontWeight: "bold", marginTop: "20px" }}>=</span>
+                              <div style={{ flex: 1 }}>
+                                <label style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px", display: "block" }}>
+                                  {j.table} column:
+                                </label>
+                                <select
+                                  className="form-select"
+                                  style={{ width: "100%" }}
+                                  value={j.rightCol}
+                                  onChange={(e) => {
+                                    const updated = vqJoins.map((x) => x.id === j.id ? { ...x, rightCol: e.target.value } : x);
+                                    setVqJoins(updated);
+                                  }}
+                                >
+                                  <option value="">Select column...</option>
+                                  {j.table && joinedTableColumns[j.table] ? (
+                                    joinedTableColumns[j.table].map((col) => (
+                                      <option key={col.name} value={col.name}>
+                                        {col.name} {col.data_type && `(${col.data_type})`}
+                                      </option>
+                                    ))
+                                  ) : (
+                                    <option value="" disabled>Select a table first</option>
+                                  )}
+                                </select>
+                              </div>
+                            </div>
                           )}
-                          <span style={{ color: "var(--text-tertiary)", fontSize: "12px" }}>ON</span>
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ flex: 1, minWidth: "100px" }}
-                            value={j.leftCol}
-                            onChange={(e) => {
-                              const updated = vqJoins.map((x) => x.id === j.id ? { ...x, leftCol: e.target.value } : x);
-                              setVqJoins(updated);
-                            }}
-                            placeholder="main.column"
-                          />
-                          <span style={{ color: "var(--text-tertiary)", fontSize: "12px" }}>=</span>
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ flex: 1, minWidth: "100px" }}
-                            value={j.rightCol}
-                            onChange={(e) => {
-                              const updated = vqJoins.map((x) => x.id === j.id ? { ...x, rightCol: e.target.value } : x);
-                              setVqJoins(updated);
-                            }}
-                            placeholder="joined.column"
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            style={{ color: "var(--accent-red)", padding: "4px 8px" }}
-                            onClick={() => setVqJoins(vqJoins.filter((x) => x.id !== j.id))}
-                          >
-                            ✕
-                          </button>
                         </div>
                       ))}
                     </div>
                   )}
+                  </div>
+                  )}
                 </div>
 
-                {/* Filters Section */}
-                <div style={{ marginBottom: "16px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                    <label className="form-label" style={{ margin: 0 }}>Filters</label>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setVqFilters([...vqFilters, { id: Date.now(), column: "", operator: "=", value: "", logic: "AND" }])}
-                    >
-                      + Add Filter
-                    </button>
-                  </div>
+                {/* Filters Section - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-orange)" }}>{VisualBuilderIcons.filter}</span>}
+                    title="Filters (WHERE)"
+                    count={vqFilters.length}
+                    collapsed={sectionsCollapsed.filters}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, filters: !sectionsCollapsed.filters })}
+                    actionButton={
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVqFilters([...vqFilters, { id: Date.now(), column: "", operator: "=", value: "", logic: "AND" }]);
+                        }}
+                        style={{ fontSize: "12px" }}
+                      >
+                        + Add Filter
+                      </button>
+                    }
+                  />
                   
+                  {!sectionsCollapsed.filters && (
+                  <div>
                   {vqFilters.length === 0 ? (
-                    <div style={{ padding: "12px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-md)", fontSize: "13px", color: "var(--text-tertiary)" }}>
-                      No filters. Click "+ Add Filter" to add conditions.
+                    <div style={{ 
+                      padding: "16px", 
+                      background: "var(--bg-tertiary)", 
+                      borderRadius: "var(--radius-md)", 
+                      fontSize: "13px", 
+                      color: "var(--text-tertiary)",
+                      textAlign: "center",
+                      border: "1px dashed var(--border-default)"
+                    }}>
+                      No filters configured. Click "+ Add Filter" to add WHERE conditions.
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -1460,48 +2411,52 @@ function HomeContent() {
                       ))}
                     </div>
                   )}
+                  </div>
+                  )}
                 </div>
 
-                {/* Aggregations Section */}
-                <div style={{ marginBottom: "16px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                    <label className="form-label" style={{ margin: 0 }}>Aggregations</label>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setVqAggregations([...vqAggregations, { id: Date.now(), func: "COUNT", column: "", alias: "" }])}
-                    >
-                      + Add Aggregation
-                    </button>
-                  </div>
+                {/* Aggregations Section - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-purple)" }}>{VisualBuilderIcons.aggregate}</span>}
+                    title="Aggregations"
+                    count={vqAggregations.length}
+                    collapsed={sectionsCollapsed.aggregations}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, aggregations: !sectionsCollapsed.aggregations })}
+                    actionButton={
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVqAggregations([...vqAggregations, { id: Date.now(), func: "COUNT", column: "", alias: "" }]);
+                        }}
+                        style={{ fontSize: "12px" }}
+                      >
+                        + Add Aggregation
+                      </button>
+                    }
+                  />
                   
+                  {!sectionsCollapsed.aggregations && (
+                  <div>
                   {vqAggregations.length === 0 ? (
-                    // Simple mode - single aggregation (legacy)
-                    <div className="form-row">
-                      <div className="form-group">
-                        <select
-                          className="form-select"
-                          value={vqAggFunc}
-                          onChange={(e) => setVqAggFunc(e.target.value)}
-                        >
-                          <option value="">(none)</option>
-                          <option value="COUNT">COUNT</option>
-                          <option value="SUM">SUM</option>
-                          <option value="AVG">AVG</option>
-                          <option value="MIN">MIN</option>
-                          <option value="MAX">MAX</option>
-                          <option value="COUNT DISTINCT">COUNT DISTINCT</option>
-                        </select>
-                      </div>
-                      <div className="form-group" style={{ flex: "1 1 200px", minWidth: 0 }}>
-                        <input
-                          type="text"
-                          className="form-input"
-                          value={vqAggColumn}
-                          onChange={(e) => setVqAggColumn(e.target.value)}
-                          placeholder="Column (leave empty for *)"
-                        />
-                      </div>
+                    // Empty state - show message to add aggregation
+                    <div style={{ 
+                      padding: "20px", 
+                      textAlign: "center", 
+                      color: "var(--text-tertiary)",
+                      fontSize: "13px",
+                      border: "1px dashed var(--border-default)",
+                      borderRadius: "var(--radius-md)"
+                    }}>
+                      No aggregations added. Click "+ Add Aggregation" to create one.
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -1523,32 +2478,69 @@ function HomeContent() {
                             <option value="MAX">MAX</option>
                             <option value="COUNT DISTINCT">COUNT DISTINCT</option>
                           </select>
-                          <select
-                            className="form-select"
-                            style={{ flex: 1 }}
-                            value={a.column}
-                            onChange={(e) => {
-                              const updated = vqAggregations.map((x) => x.id === a.id ? { ...x, column: e.target.value } : x);
-                              setVqAggregations(updated);
-                            }}
-                          >
-                            <option value="">* (all)</option>
-                            {tableColumns.map((col) => (
-                              <option key={col.name} value={col.name}>{col.name}</option>
-                            ))}
-                          </select>
-                          <span style={{ color: "var(--text-tertiary)", fontSize: "12px" }}>AS</span>
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ flex: 1 }}
-                            value={a.alias}
-                            onChange={(e) => {
-                              const updated = vqAggregations.map((x) => x.id === a.id ? { ...x, alias: e.target.value } : x);
-                              setVqAggregations(updated);
-                            }}
-                            placeholder="alias (optional)"
-                          />
+                          {a.func && (
+                            <>
+                              <select
+                                className="form-select"
+                                style={{ flex: 1 }}
+                                value={a.column}
+                                onChange={(e) => {
+                                  const updated = vqAggregations.map((x) => x.id === a.id ? { ...x, column: e.target.value } : x);
+                                  setVqAggregations(updated);
+                                }}
+                                required={a.func && a.func.toUpperCase() !== "COUNT" && a.func.toUpperCase() !== "COUNT DISTINCT"}
+                              >
+                                <option value="">{a.func && (a.func.toUpperCase() === "COUNT" || a.func.toUpperCase() === "COUNT DISTINCT") ? "* (COUNT only)" : "Select column..."}</option>
+                                {(() => {
+                                  // Show columns from all tables when multiple tables are involved
+                                  const allAvailableColumns = [];
+                                  const hasMultipleTables = vqTables.length > 1 || Object.keys(joinedTableColumns).length > 0;
+                                  
+                                  // Add main table columns
+                                  const mainTable = vqTables.length > 0 ? vqTables[0].table : null;
+                                  if (mainTable) {
+                                    const mainCols = joinedTableColumns[mainTable] || tableColumns;
+                                    mainCols.forEach((col) => {
+                                      const displayName = hasMultipleTables ? `${mainTable}.${col.name}` : col.name;
+                                      const value = hasMultipleTables ? `${mainTable}.${col.name}` : col.name;
+                                      allAvailableColumns.push({ value, label: displayName });
+                                    });
+                                  } else {
+                                    tableColumns.forEach((col) => {
+                                      allAvailableColumns.push({ value: col.name, label: col.name });
+                                    });
+                                  }
+                                  
+                                  // Add columns from joined tables
+                                  Object.entries(joinedTableColumns).forEach(([tableName, cols]) => {
+                                    if (tableName !== mainTable) {
+                                      cols.forEach((col) => {
+                                        const displayName = hasMultipleTables ? `${tableName}.${col.name}` : col.name;
+                                        const value = hasMultipleTables ? `${tableName}.${col.name}` : col.name;
+                                        allAvailableColumns.push({ value, label: displayName });
+                                      });
+                                    }
+                                  });
+                                  
+                                  return allAvailableColumns.map((item) => (
+                                    <option key={item.value} value={item.value}>{item.label}</option>
+                                  ));
+                                })()}
+                              </select>
+                              <span style={{ color: "var(--text-tertiary)", fontSize: "12px" }}>AS</span>
+                              <input
+                                type="text"
+                                className="form-input"
+                                style={{ flex: 1 }}
+                                value={a.alias}
+                                onChange={(e) => {
+                                  const updated = vqAggregations.map((x) => x.id === a.id ? { ...x, alias: e.target.value } : x);
+                                  setVqAggregations(updated);
+                                }}
+                                placeholder="alias (optional)"
+                              />
+                            </>
+                          )}
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
@@ -1561,37 +2553,218 @@ function HomeContent() {
                       ))}
                     </div>
                   )}
+                  </div>
+                  )}
                 </div>
 
-                {/* Group By and HAVING Row */}
-                <div className="form-row" style={{ flexWrap: "wrap" }}>
-                  <div className="form-group" style={{ flex: "1 1 300px", minWidth: 0 }}>
-                    <label className="form-label">Group By</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={vqGroupBy}
-                      onChange={(e) => setVqGroupBy(e.target.value)}
-                      placeholder="e.g. region, status, team_id"
-                    />
-                  </div>
-                </div>
-
-                {/* HAVING Section */}
-                <div style={{ marginBottom: "16px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                    <label className="form-label" style={{ margin: 0 }}>HAVING (filter on aggregates)</label>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setVqHaving([...vqHaving, { id: Date.now(), column: "", operator: ">", value: "", logic: "AND" }])}
-                    >
-                      + Add HAVING
-                    </button>
-                  </div>
+                {/* Group By Section - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-blue)" }}>{VisualBuilderIcons.group}</span>}
+                    title="Group By"
+                    collapsed={sectionsCollapsed.groupBy}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, groupBy: !sectionsCollapsed.groupBy })}
+                    actionButton={
+                      !vqGroupBy && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // Show the dropdown
+                            setShowGroupByDropdown(true);
+                          }}
+                          style={{ fontSize: "12px" }}
+                        >
+                          + Add Column
+                        </button>
+                      )
+                    }
+                  />
                   
+                  {!sectionsCollapsed.groupBy && (
+                  <div>
+                  {!vqGroupBy && !showGroupByDropdown ? (
+                    <div style={{ 
+                      padding: "20px", 
+                      textAlign: "center", 
+                      color: "var(--text-tertiary)",
+                      fontSize: "13px",
+                      border: "1px dashed var(--border-default)",
+                      borderRadius: "var(--radius-md)"
+                    }}>
+                      No GROUP BY columns added. Click "+ Add Column" to add one.
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <select
+                          className="form-select"
+                          value=""
+                          onChange={(e) => {
+                            const selected = e.target.value;
+                            if (selected) {
+                              const currentGroups = vqGroupBy ? vqGroupBy.split(",").map(g => g.trim()).filter(Boolean) : [];
+                              if (!currentGroups.includes(selected)) {
+                                setVqGroupBy([...currentGroups, selected].join(", "));
+                                setShowGroupByDropdown(true); // Keep dropdown visible for adding more
+                              }
+                              // Reset dropdown
+                              e.target.value = "";
+                            }
+                          }}
+                          style={{ flex: 1 }}
+                        >
+                          <option value="">Select column to add...</option>
+                      {(() => {
+                        // Show columns from all tables when multiple tables are involved
+                        const allAvailableColumns = [];
+                        const hasMultipleTables = vqTables.length > 1 || Object.keys(joinedTableColumns).length > 0;
+                        const currentGroups = vqGroupBy ? vqGroupBy.split(",").map(g => g.trim()).filter(Boolean) : [];
+                        
+                        // Add main table columns
+                        const mainTable = vqTables.length > 0 ? vqTables[0].table : null;
+                        if (mainTable) {
+                          const mainCols = joinedTableColumns[mainTable] || tableColumns;
+                          mainCols.forEach((col) => {
+                            const displayName = hasMultipleTables ? `${mainTable}.${col.name}` : col.name;
+                            const value = hasMultipleTables ? `${mainTable}.${col.name}` : col.name;
+                            if (!currentGroups.includes(value)) {
+                              allAvailableColumns.push({ value, label: displayName });
+                            }
+                          });
+                        } else {
+                          tableColumns.forEach((col) => {
+                            if (!currentGroups.includes(col.name)) {
+                              allAvailableColumns.push({ value: col.name, label: col.name });
+                            }
+                          });
+                        }
+                        
+                        // Add columns from joined tables
+                        Object.entries(joinedTableColumns).forEach(([tableName, cols]) => {
+                          if (tableName !== mainTable) {
+                            cols.forEach((col) => {
+                              const displayName = hasMultipleTables ? `${tableName}.${col.name}` : col.name;
+                              const value = hasMultipleTables ? `${tableName}.${col.name}` : col.name;
+                              if (!currentGroups.includes(value)) {
+                                allAvailableColumns.push({ value, label: displayName });
+                              }
+                            });
+                          }
+                        });
+                        
+                        return allAvailableColumns.map((item) => (
+                          <option key={item.value} value={item.value}>{item.label}</option>
+                        ));
+                      })()}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setVqGroupBy("");
+                            setShowGroupByDropdown(false);
+                          }}
+                          style={{ fontSize: "12px" }}
+                          title="Clear all"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                      {vqGroupBy && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "4px" }}>
+                          {vqGroupBy.split(",").map((g, idx) => {
+                            const col = g.trim();
+                            if (!col) return null;
+                            return (
+                              <div
+                                key={idx}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  padding: "6px 12px",
+                                  background: "var(--bg-tertiary)",
+                                  borderRadius: "var(--radius-sm)",
+                                  fontSize: "13px"
+                                }}
+                              >
+                                <span>{col}</span>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  style={{ padding: "2px 6px", color: "var(--accent-red)" }}
+                                  onClick={() => {
+                                    const currentGroups = vqGroupBy.split(",").map(gr => gr.trim()).filter(Boolean);
+                                    const updated = currentGroups.filter((_, i) => i !== idx).join(", ");
+                                    setVqGroupBy(updated || "");
+                                    if (!updated) {
+                                      setShowGroupByDropdown(false);
+                                    }
+                                  }}
+                                  title="Remove"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  </div>
+                  )}
+                </div>
+
+                {/* HAVING Section - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-yellow)" }}>{VisualBuilderIcons.having}</span>}
+                    title="HAVING (filter on aggregates)"
+                    count={vqHaving.length}
+                    collapsed={sectionsCollapsed.having}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, having: !sectionsCollapsed.having })}
+                    actionButton={
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVqHaving([...vqHaving, { id: Date.now(), column: "", operator: ">", value: "", logic: "AND" }]);
+                        }}
+                        style={{ fontSize: "12px" }}
+                      >
+                        + Add HAVING
+                      </button>
+                    }
+                  />
+                  
+                  {!sectionsCollapsed.having && (
+                  <div>
                   {vqHaving.length === 0 ? (
-                    <div style={{ padding: "12px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-md)", fontSize: "13px", color: "var(--text-tertiary)" }}>
+                    <div style={{ 
+                      padding: "16px", 
+                      background: "var(--bg-tertiary)", 
+                      borderRadius: "var(--radius-md)", 
+                      fontSize: "13px", 
+                      color: "var(--text-tertiary)",
+                      textAlign: "center",
+                      border: "1px dashed var(--border-default)"
+                    }}>
                       No HAVING conditions. Use to filter after GROUP BY (e.g., COUNT(*) &gt; 10).
                     </div>
                   ) : (
@@ -1662,44 +2835,79 @@ function HomeContent() {
                       ))}
                     </div>
                   )}
+                  </div>
+                  )}
                 </div>
 
-                {/* Order By Section */}
-                <div style={{ marginBottom: "16px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                    <label className="form-label" style={{ margin: 0 }}>Order By</label>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setVqOrderBys([...vqOrderBys, { id: Date.now(), column: "", direction: "DESC" }])}
-                    >
-                      + Add Sort
-                    </button>
-                  </div>
+                {/* Order By Section - Card Style */}
+                <div style={{
+                  background: "var(--bg-secondary)",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "20px",
+                  marginBottom: "20px",
+                  border: "1px solid var(--border-default)"
+                }}>
+                  <CollapsibleHeader
+                    icon={<span style={{ display: "flex", alignItems: "center", color: "var(--accent-blue)" }}>{VisualBuilderIcons.sort}</span>}
+                    title="Order By"
+                    count={vqOrderBys.length}
+                    collapsed={sectionsCollapsed.orderBy}
+                    onToggle={() => setSectionsCollapsed({ ...sectionsCollapsed, orderBy: !sectionsCollapsed.orderBy })}
+                    actionButton={
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVqOrderBys([...vqOrderBys, { id: Date.now(), column: "", direction: "DESC" }]);
+                        }}
+                        style={{ fontSize: "12px" }}
+                      >
+                        + Add Sort
+                      </button>
+                    }
+                  />
                   
+                  {!sectionsCollapsed.orderBy && (
+                  <div>
                   {vqOrderBys.length === 0 ? (
                     // Simple mode - single order by (legacy)
-                    <div className="form-row" style={{ flexWrap: "wrap" }}>
+                    <div className="form-row" style={{ flexWrap: "wrap", gap: "12px" }}>
                       <div className="form-group" style={{ flex: "1 1 200px", minWidth: 0 }}>
                         <select
                           className="form-select"
                           value={vqOrderBy}
                           onChange={(e) => setVqOrderBy(e.target.value)}
+                          style={{ width: "100%" }}
                         >
                           <option value="">No ordering</option>
-                          {vqColumns.split(",").map((c) => c.trim()).filter(Boolean).map((col) => (
+                          {/* Regular columns */}
+                          {vqColumns && vqColumns !== "*" && vqColumns.split(",").map((c) => c.trim()).filter(Boolean).map((col) => (
                             <option key={col} value={col}>{col}</option>
                           ))}
                           {tableColumns.map((col) => (
                             <option key={col.name} value={col.name}>{col.name}</option>
                           ))}
+                          {/* Aggregates and aliases */}
+                          {vqAggregations.length > 0 && (
+                            <optgroup label="Aggregates">
+                              {vqAggregations.map((agg) => {
+                                const alias = agg.alias || `${agg.func.toLowerCase()}_${agg.column || "all"}`;
+                                const displayName = agg.alias || `${agg.func}(${agg.column || "*"})`;
+                                return (
+                                  <option key={`agg_${agg.id}`} value={alias}>{displayName}</option>
+                                );
+                              })}
+                            </optgroup>
+                          )}
                         </select>
                       </div>
-                      <div className="form-group" style={{ flex: 1 }}>
+                      <div className="form-group" style={{ flex: "0 0 120px" }}>
                         <select
                           className="form-select"
                           value={vqOrderDir}
                           onChange={(e) => setVqOrderDir(e.target.value)}
+                          style={{ width: "100%" }}
                         >
                           <option value="DESC">DESC ↓</option>
                           <option value="ASC">ASC ↑</option>
@@ -1721,12 +2929,25 @@ function HomeContent() {
                             }}
                           >
                             <option value="">Select column...</option>
-                            {vqColumns.split(",").map((c) => c.trim()).filter(Boolean).map((col) => (
+                            {/* Regular columns */}
+                            {vqColumns && vqColumns !== "*" && vqColumns.split(",").map((c) => c.trim()).filter(Boolean).map((col) => (
                               <option key={col} value={col}>{col}</option>
                             ))}
                             {tableColumns.map((col) => (
                               <option key={col.name} value={col.name}>{col.name}</option>
                             ))}
+                            {/* Aggregates and aliases */}
+                            {vqAggregations.length > 0 && (
+                              <optgroup label="Aggregates">
+                                {vqAggregations.map((agg) => {
+                                  const alias = agg.alias || `${agg.func.toLowerCase()}_${agg.column || "all"}`;
+                                  const displayName = agg.alias || `${agg.func}(${agg.column || "*"})`;
+                                  return (
+                                    <option key={`agg_${agg.id}`} value={alias}>{displayName}</option>
+                                  );
+                                })}
+                              </optgroup>
+                            )}
                           </select>
                           <select
                             className="form-select"
@@ -1752,6 +2973,8 @@ function HomeContent() {
                       ))}
                     </div>
                   )}
+                  </div>
+                  )}
                 </div>
 
                 {/* RBAC Access Denied Message */}
@@ -1773,9 +2996,7 @@ function HomeContent() {
                 )}
 
                 {vqError && (
-                  <div style={{ padding: "12px", background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.2)", borderRadius: "var(--radius-md)", marginBottom: "16px", color: "var(--accent-red)", fontSize: "13px" }}>
-                    {vqError}
-                  </div>
+                  <ErrorDisplay error={vqError} />
                 )}
 
                 {vqSql && (
@@ -1937,21 +3158,18 @@ function HomeContent() {
                   >
                     {widgetSaving ? "Saving..." : "Save as Widget"}
                     </button>
-                    <button
-                      className="btn btn-secondary"
-                      onClick={() => setShowSaveQueryModal(true)}
-                      style={{ marginLeft: "8px" }}
-                    >
-                      Save Query
-                    </button>
+                    {canCreateQuery(user) && (
+                      <button
+                        className="btn btn-secondary"
+                        onClick={() => setShowSaveQueryModal(true)}
+                        style={{ marginLeft: "8px" }}
+                      >
+                        Save Query
+                      </button>
+                    )}
                 </>
               )}
-              {editWidgetId && (
-                <button className="btn btn-success" onClick={saveEditWidget}>
-                  Save Widget Changes
-                </button>
-              )}
-              {!editWidgetId && queryMode !== "visual" && (
+              {!editWidgetId && queryMode !== "visual" && canCreateQuery(user) && (
                 <button
                   className="btn btn-secondary"
                   onClick={() => setShowSaveQueryModal(true)}
@@ -1970,6 +3188,13 @@ function HomeContent() {
                 )}
               </div>
             </div>
+
+      {/* Error Display */}
+      {jobError && (
+        <div style={{ marginBottom: "20px" }}>
+          <ErrorDisplay error={jobError} />
+        </div>
+      )}
 
       {/* Results Section */}
       {jobResult && (
@@ -2009,8 +3234,8 @@ function HomeContent() {
       {/* Recent Queries */}
       <div className="card">
         <div className="card-header">
-          <span className="card-title">Recent Queries</span>
-          <button className="btn btn-ghost btn-sm">View All</button>
+                  <span className="card-title">Recent Queries</span>
+          <Link href="/saved-queries" className="btn btn-ghost btn-sm">View All</Link>
         </div>
         {queriesLoading && (
           <div className="card-body">

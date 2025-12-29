@@ -253,6 +253,13 @@ export default function AdminUsersPage() {
     setSaving(true);
     setSaveError(null);
 
+    // Check if user is authenticated
+    if (!authFetch) {
+      setSaveError("Not authenticated. Please log in and try again.");
+      setSaving(false);
+      return;
+    }
+
     try {
       const payload = {
         email: formData.email,
@@ -286,8 +293,22 @@ export default function AdminUsersPage() {
       }
 
       if (!res.ok) {
+        let errorMessage = `Error ${res.status}`;
+        try {
+          const errorData = await res.json();
+          errorMessage = errorData.message || errorData.error || errorMessage;
+        } catch {
         const text = await res.text();
-        throw new Error(text || `Error ${res.status}`);
+          if (text) {
+            try {
+              const errorData = JSON.parse(text);
+              errorMessage = errorData.message || errorData.error || errorMessage;
+            } catch {
+              errorMessage = text.substring(0, 200) || errorMessage;
+            }
+          }
+        }
+        throw new Error(errorMessage);
       }
 
       closeModal();
@@ -554,11 +575,11 @@ export default function AdminUsersPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th>Email</th>
-                <th>Roles</th>
-                <th>Status</th>
-                <th>Last Login</th>
+                <th style={{ width: "200px" }}>User</th>
+                <th style={{ width: "200px" }}>Email</th>
+                <th style={{ width: "250px" }}>Roles & Permissions</th>
+                <th style={{ width: "100px" }}>Status</th>
+                <th style={{ width: "150px" }}>Last Login</th>
                 <th style={{ width: "180px" }}>Actions</th>
               </tr>
             </thead>
@@ -582,9 +603,34 @@ export default function AdminUsersPage() {
                         {(user.name || user.email || "?")[0].toUpperCase()}
                       </div>
                       <div>
-                        <div style={{ fontWeight: "500" }}>{user.name || "(No name)"}</div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: "500" }}>{user.name || "(No name)"}</span>
+                          {user.is_tenant_owner && (
+                            <span style={{ 
+                              fontSize: "10px", 
+                              padding: "2px 6px", 
+                              background: "linear-gradient(135deg, #f59e0b, #d97706)", 
+                              color: "white", 
+                              borderRadius: "4px",
+                              fontWeight: "600",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px"
+                            }}>
+                              <svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10">
+                                <path d="M12 2L2 7l10 5 5-5L12 2zm0 18L2 17l10-5 10 5-10 5z"/>
+                              </svg>
+                              Admin
+                            </span>
+                          )}
+                        </div>
+                        {user.is_tenant_owner && (
+                          <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "2px" }}>
+                            Full system access
+                          </div>
+                        )}
                         {user.must_change_password && (
-                          <span style={{ fontSize: "11px", color: "var(--accent-amber)", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <span style={{ fontSize: "11px", color: "var(--accent-amber)", display: "flex", alignItems: "center", gap: "4px", marginTop: "2px" }}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="12" height="12">
                               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                               <line x1="12" y1="9" x2="12" y2="13" />
@@ -752,13 +798,26 @@ export default function AdminUsersPage() {
 
       {/* Create/Edit User Modal */}
       {modalOpen && (
-        <div className="modal-overlay" onClick={closeModal}>
+        <div 
+          className="modal-overlay" 
+          onClick={(e) => {
+            // Only close if clicking directly on the overlay, not on any child elements
+            if (e.target === e.currentTarget) {
+              closeModal();
+            }
+          }}
+        >
           <div className="modal-content" style={{ maxWidth: "500px" }} onClick={(e) => e.stopPropagation()}>
             <h2 style={{ fontSize: "18px", fontWeight: "600", marginBottom: "20px" }}>
               {editingUser ? "Edit User" : "Create New User"}
             </h2>
 
-            <form onSubmit={saveUser}>
+            <form onSubmit={saveUser} onKeyDown={(e) => {
+              // Prevent form submission on Enter key unless it's the submit button
+              if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.type !== 'submit') {
+                e.preventDefault();
+              }
+            }}>
               <div className="form-group">
                 <label className="form-label">Email *</label>
                 <input
@@ -766,6 +825,12 @@ export default function AdminUsersPage() {
                   className="form-input"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  onKeyDown={(e) => {
+                    // Prevent Enter from submitting form while typing
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                    }
+                  }}
                   placeholder="user@example.com"
                   required
                   disabled={!!editingUser}
@@ -779,6 +844,12 @@ export default function AdminUsersPage() {
                   className="form-input"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  onKeyDown={(e) => {
+                    // Prevent Enter from submitting form while typing
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                    }
+                  }}
                   placeholder="John Doe"
                 />
               </div>
@@ -792,6 +863,12 @@ export default function AdminUsersPage() {
                   className="form-input"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  onKeyDown={(e) => {
+                    // Prevent Enter from submitting form while typing
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                    }
+                  }}
                   placeholder="••••••••"
                   required={!editingUser}
                   minLength={8}

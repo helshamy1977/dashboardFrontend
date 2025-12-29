@@ -229,7 +229,7 @@ export default function ProjectsPage() {
                     <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
                     <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
                   </svg>
-                  {project.data_sources_count || 0} sources
+                  {project.data_source_count ?? project.data_sources_count ?? 0} sources
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
@@ -238,7 +238,7 @@ export default function ProjectsPage() {
                     <rect x="14" y="12" width="7" height="9" rx="1" />
                     <rect x="3" y="16" width="7" height="5" rx="1" />
                   </svg>
-                  {project.dashboards_count || 0} dashboards
+                  {project.dashboard_count ?? project.dashboards_count ?? 0} dashboards
                 </span>
               </div>
             </div>

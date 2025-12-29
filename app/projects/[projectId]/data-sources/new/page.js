@@ -5,6 +5,7 @@ import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import Layout, { Icons } from "../../../../../components/Layout";
 import { useAuth } from "../../../../../contexts/AuthContext";
+import { showToast } from "../../../../../components/Toast";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -52,16 +53,35 @@ export default function NewDataSourcePage() {
   }
 
   async function testConnection() {
+    if (!formData.host) {
+      setTestResult({ success: false, error: "Host is required" });
+      return;
+    }
+    
     setTesting(true);
     setTestResult(null);
     try {
+      // Build config_json from form data (test endpoint expects config_json)
+      // PostgreSQL test expects: host, port, user, password, dbname
+      const configJson = {
+        host: formData.host,
+        port: parseInt(formData.port) || (selectedType.id === "postgresql" ? 5432 : selectedType.id === "mysql" ? 3306 : 8080),
+        user: formData.username || "", // Backend expects "user", not "username"
+        password: formData.password || "",
+        dbname: formData.database || "postgres", // Backend expects "dbname", not "database"
+      };
+      
       const res = await authFetch(`${API_BASE}/api/data-sources/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: selectedType.id, ...formData }),
+        body: JSON.stringify({
+          engine: selectedType.id, // Backend expects "engine", not "type"
+          config_json: configJson, // Test endpoint expects config_json
+        }),
       });
+      
       const data = await res.json();
-      setTestResult(data.success ? { success: true } : { success: false, error: data.error });
+      setTestResult(data.success ? { success: true } : { success: false, error: data.error || "Connection failed" });
     } catch (err) {
       setTestResult({ success: false, error: err.message });
     } finally {
@@ -70,14 +90,40 @@ export default function NewDataSourcePage() {
   }
 
   async function saveDataSource() {
+    if (!formData.name || !formData.host) {
+      alert("Connection name and host are required");
+      return;
+    }
+    
     setSaving(true);
     try {
+      // Build connection_config from form data (create endpoint expects connection_config)
+      const connectionConfig = {
+        host: formData.host,
+        port: parseInt(formData.port) || (selectedType.id === "postgresql" ? 5432 : selectedType.id === "mysql" ? 3306 : 8080),
+        database: formData.database || "",
+        user: formData.username || "", // Backend may expect "user" instead of "username"
+        username: formData.username || "", // Include both for compatibility
+        password: formData.password || "",
+        ssl: formData.ssl || false,
+      };
+      
       const res = await authFetch(`${API_BASE}/api/projects/${projectId}/data-sources`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: selectedType.id, ...formData }),
+        body: JSON.stringify({
+          name: formData.name,
+          engine: selectedType.id, // Backend expects "engine", not "type"
+          connection_config: connectionConfig, // Create endpoint expects connection_config
+        }),
       });
-      if (!res.ok) throw new Error("Failed to create");
+      
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({ error: "Failed to create data source" }));
+        throw new Error(errorData.error || `Error ${res.status}: Failed to create data source`);
+      }
+      
+      showToast("Data source created successfully!", "success");
       router.push(`/projects/${projectId}/data-sources`);
     } catch (err) {
       alert(err.message);

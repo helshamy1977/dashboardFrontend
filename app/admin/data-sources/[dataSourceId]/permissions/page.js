@@ -46,6 +46,10 @@ export default function DataSourcePermissionsPage({ params }) {
   const [tableColumns, setTableColumns] = useState([]);
   const [savingColumn, setSavingColumn] = useState(null);
 
+  // RLS modal - columns for selected table
+  const [rlsTableColumns, setRlsTableColumns] = useState([]);
+  const [selectedRlsColumn, setSelectedRlsColumn] = useState(null);
+
   // Row-Level Security
   const [rlsRules, setRlsRules] = useState([]);
   const [showAddRlsModal, setShowAddRlsModal] = useState(false);
@@ -58,6 +62,19 @@ export default function DataSourcePermissionsPage({ params }) {
     filterValue: "",
   });
   const [savingRls, setSavingRls] = useState(false);
+  
+  // Common user attributes (can be extended)
+  const commonUserAttributes = [
+    "region",
+    "department",
+    "country",
+    "office",
+    "team",
+    "role",
+    "level",
+    "manager_id",
+    "cost_center",
+  ];
 
   // Extract data source ID from params
   useEffect(() => {
@@ -187,6 +204,59 @@ export default function DataSourcePermissionsPage({ params }) {
       setTableColumns([]);
     }
   }
+  
+  // Load columns for RLS modal when table is selected
+  async function loadRlsTableColumns(tableName) {
+    if (!tableName) {
+      setRlsTableColumns([]);
+      setSelectedRlsColumn(null);
+      return;
+    }
+    try {
+      const url = `${API_BASE}/api/data-sources/${dataSourceId}/tables/${encodeURIComponent(tableName)}/columns`;
+      const res = await fetch(url, {
+        credentials: "include",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRlsTableColumns(data || []);
+        // Reset selected column when table changes, but preserve tableName
+        setSelectedRlsColumn(null);
+        // Use functional update to preserve current state
+        setNewRls(prev => ({ ...prev, filterColumn: "" }));
+      } else {
+        // Log error for debugging
+        const errorText = await res.text();
+        console.error(`Failed to load columns for table ${tableName}:`, res.status, errorText);
+        console.error(`URL was: ${url}`);
+        // Don't reset columns or selection - keep table selected even if columns fail
+        // This allows user to see the error but keep their selection
+        setRlsTableColumns([]);
+        // Don't reset selectedRlsColumn or tableName - keep them so user can see what they selected
+      }
+    } catch (err) {
+      console.error(`Error loading columns for table ${tableName}:`, err);
+      setRlsTableColumns([]);
+      setSelectedRlsColumn(null);
+    }
+  }
+  
+  // Get input type based on column data type
+  function getInputTypeForColumn(column) {
+    if (!column) return "text";
+    const dataType = (column.data_type || column.type || "").toLowerCase();
+    
+    if (dataType.includes("int") || dataType.includes("numeric") || dataType.includes("decimal") || dataType.includes("float") || dataType.includes("double")) {
+      return "number";
+    }
+    if (dataType.includes("date") || dataType.includes("time")) {
+      return "date";
+    }
+    if (dataType.includes("bool")) {
+      return "checkbox";
+    }
+    return "text";
+  }
 
   async function loadRlsRules() {
     try {
@@ -259,6 +329,8 @@ export default function DataSourcePermissionsPage({ params }) {
         filterValueType: "static",
         filterValue: "",
       });
+      setRlsTableColumns([]);
+      setSelectedRlsColumn(null);
       await loadRlsRules();
     } catch (err) {
       setSaveError(`Failed to create RLS rule: ${err.message}`);
@@ -903,7 +975,20 @@ export default function DataSourcePermissionsPage({ params }) {
             <div className="card" style={{ marginBottom: "24px" }}>
               <div className="card-header">
                 <span className="card-title">Row-Level Security Rules</span>
-                <button className="btn btn-primary btn-sm" onClick={() => setShowAddRlsModal(true)}>
+                <button className="btn btn-primary btn-sm" onClick={() => {
+                  setShowAddRlsModal(true);
+                  // Reset state when opening modal
+                  setNewRls({
+                    tableName: "",
+                    roleName: "",
+                    filterColumn: "",
+                    filterOperator: "=",
+                    filterValueType: "static",
+                    filterValue: "",
+                  });
+                  setRlsTableColumns([]);
+                  setSelectedRlsColumn(null);
+                }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="12" height="12">
                     <path d="M12 5v14M5 12h14" />
                   </svg>
@@ -966,13 +1051,46 @@ export default function DataSourcePermissionsPage({ params }) {
 
       {/* Add RLS Rule Modal */}
       {showAddRlsModal && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }} onClick={() => setShowAddRlsModal(false)}>
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }} onClick={() => {
+          setShowAddRlsModal(false);
+          setNewRls({
+            tableName: "",
+            roleName: "",
+            filterColumn: "",
+            filterOperator: "=",
+            filterValueType: "static",
+            filterValue: "",
+          });
+          setRlsTableColumns([]);
+          setSelectedRlsColumn(null);
+        }}>
           <div className="card" style={{ width: "500px" }} onClick={(e) => e.stopPropagation()}>
             <div className="card-header"><span className="card-title">Add Row-Level Security Rule</span></div>
             <div className="card-body">
               <div className="form-group">
                 <label className="form-label">Table</label>
-                <select className="form-select" value={newRls.tableName} onChange={(e) => setNewRls({ ...newRls, tableName: e.target.value })}>
+                <select 
+                  className="form-select" 
+                  value={newRls.tableName} 
+                  onChange={async (e) => {
+                    const tableName = e.target.value;
+                    // Update state immediately using functional update to ensure we have latest state
+                    setNewRls(prev => ({ ...prev, tableName, filterColumn: "" }));
+                    // Load columns asynchronously - don't reset table selection on error
+                    if (tableName) {
+                      try {
+                        await loadRlsTableColumns(tableName);
+                      } catch (err) {
+                        // Error is already logged in loadRlsTableColumns
+                        // Don't reset table selection - keep it selected even if columns fail to load
+                        console.warn(`Could not load columns for ${tableName}, but keeping table selected`);
+                      }
+                    } else {
+                      setRlsTableColumns([]);
+                      setSelectedRlsColumn(null);
+                    }
+                  }}
+                >
                   <option value="">-- Select table --</option>
                   {tables.map((table) => {
                     const tableName = typeof table === "string" ? table : table.name;
@@ -993,7 +1111,28 @@ export default function DataSourcePermissionsPage({ params }) {
               <div className="form-row">
                 <div className="form-group">
                   <label className="form-label">Filter Column</label>
-                  <input type="text" className="form-input" value={newRls.filterColumn} onChange={(e) => setNewRls({ ...newRls, filterColumn: e.target.value })} placeholder="e.g., region" />
+                  <select 
+                    className="form-select" 
+                    value={newRls.filterColumn} 
+                    onChange={(e) => {
+                      const columnName = e.target.value;
+                      const column = rlsTableColumns.find(c => c.name === columnName);
+                      setNewRls({ ...newRls, filterColumn: columnName });
+                      setSelectedRlsColumn(column || null);
+                    }}
+                    disabled={!newRls.tableName}
+                  >
+                    <option value="">-- Select column --</option>
+                    {rlsTableColumns.map((column) => {
+                      const columnName = column.name || column.column_name;
+                      const dataType = column.data_type || column.type || "";
+                      return (
+                        <option key={columnName} value={columnName}>
+                          {columnName} ({dataType})
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
                 <div className="form-group">
                   <label className="form-label">Operator</label>
@@ -1002,6 +1141,10 @@ export default function DataSourcePermissionsPage({ params }) {
                     <option value="!=">!=</option>
                     <option value="IN">IN</option>
                     <option value="LIKE">LIKE</option>
+                    <option value=">">&gt;</option>
+                    <option value="<">&lt;</option>
+                    <option value=">=">&gt;=</option>
+                    <option value="<=">&lt;=</option>
                   </select>
                 </div>
               </div>
@@ -1014,24 +1157,61 @@ export default function DataSourcePermissionsPage({ params }) {
               </div>
               <div className="form-group">
                 <label className="form-label">
-                  {newRls.filterValueType === "user_attribute" ? "User Attribute Key" : "Filter Value"}
+                  {newRls.filterValueType === "user_attribute" ? "User Attribute" : "Filter Value"}
                 </label>
+                {newRls.filterValueType === "user_attribute" ? (
+                  <select
+                    className="form-select"
+                    value={newRls.filterValue}
+                    onChange={(e) => setNewRls({ ...newRls, filterValue: e.target.value })}
+                  >
+                    <option value="">-- Select user attribute --</option>
+                    {commonUserAttributes.map((attr) => (
+                      <option key={attr} value={`{{user.${attr}}}`}>
+                        {attr}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
                 <input
-                  type="text"
+                    type={selectedRlsColumn ? getInputTypeForColumn(selectedRlsColumn) : "text"}
                   className="form-input"
                   value={newRls.filterValue}
                   onChange={(e) => setNewRls({ ...newRls, filterValue: e.target.value })}
-                  placeholder={newRls.filterValueType === "user_attribute" ? "{{user.region}}" : "e.g., EMEA"}
+                    placeholder={
+                      selectedRlsColumn 
+                        ? `Enter ${getInputTypeForColumn(selectedRlsColumn)} value` 
+                        : "e.g., EMEA"
+                    }
+                    step={selectedRlsColumn && getInputTypeForColumn(selectedRlsColumn) === "number" ? "any" : undefined}
                 />
+                )}
                 {newRls.filterValueType === "user_attribute" && (
                   <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "4px" }}>
-                    Use {"{{user.attribute_name}}"} syntax. The system will substitute the user's attribute value at query time.
+                    The system will substitute the user's attribute value at query time.
+                  </p>
+                )}
+                {newRls.filterValueType === "static" && selectedRlsColumn && (
+                  <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "4px" }}>
+                    Column type: {selectedRlsColumn.data_type || selectedRlsColumn.type || "text"}
                   </p>
                 )}
               </div>
             </div>
             <div className="card-footer" style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-              <button className="btn btn-secondary" onClick={() => setShowAddRlsModal(false)}>Cancel</button>
+              <button className="btn btn-secondary" onClick={() => {
+                setShowAddRlsModal(false);
+                setNewRls({
+                  tableName: "",
+                  roleName: "",
+                  filterColumn: "",
+                  filterOperator: "=",
+                  filterValueType: "static",
+                  filterValue: "",
+                });
+                setRlsTableColumns([]);
+                setSelectedRlsColumn(null);
+              }}>Cancel</button>
               <button className="btn btn-primary" onClick={createRlsRule} disabled={savingRls || !newRls.tableName || !newRls.roleName || !newRls.filterColumn}>
                 {savingRls ? "Creating..." : "Create Rule"}
               </button>

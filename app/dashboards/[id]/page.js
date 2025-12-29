@@ -15,6 +15,7 @@ import {
 } from "../../../lib/charting";
 import Layout, { Icons } from "../../../components/Layout";
 import { useAuth } from "../../../contexts/AuthContext";
+import { showToast } from "../../../components/Toast";
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 const ResponsiveGridLayout = WidthProvider(Responsive);
@@ -38,9 +39,9 @@ export default function DashboardPage({ params }) {
   
   useEffect(() => {
     if (params && typeof params.then === 'function') {
-      params.then((p) => setDashboardId(Number(p.id)));
+      params.then((p) => setDashboardId(p.id)); // UUID is a string, not a number
     } else if (params && params.id) {
-      setDashboardId(Number(params.id));
+      setDashboardId(params.id); // UUID is a string, not a number
     }
   }, [params]);
   
@@ -66,7 +67,29 @@ export default function DashboardPage({ params }) {
   const [editorColor, setEditorColor] = useState("#3b82f6");
   const [editorColors, setEditorColors] = useState(["#3b82f6", "#22c55e", "#f97316", "#a855f7", "#eab308", "#64748b"]);
   const [editorFormat, setEditorFormat] = useState("number");
+  // Chart color settings
+  const [editorChartBackground, setEditorChartBackground] = useState("transparent");
+  const [editorTextColor, setEditorTextColor] = useState("#e5e7eb");
+  const [editorAxisLineColor, setEditorAxisLineColor] = useState("#4b5563");
+  const [editorGridLineColor, setEditorGridLineColor] = useState("#1f2937");
+  const [editorLegendTextColor, setEditorLegendTextColor] = useState("#e5e7eb");
   const [editorFilterMappings, setEditorFilterMappings] = useState([]);
+  // Table-specific color settings (defaults match original gray/white theme)
+  const [editorTableHeaderBg, setEditorTableHeaderBg] = useState("#f3f4f6"); // Light gray header
+  const [editorTableHeaderText, setEditorTableHeaderText] = useState("#1f2937"); // Dark text
+  const [editorTableRowBg, setEditorTableRowBg] = useState("transparent");
+  const [editorTableRowText, setEditorTableRowText] = useState("#374151"); // Dark gray text
+  const [editorTableBorder, setEditorTableBorder] = useState("#e5e7eb"); // Light gray border
+  const [editorTableStriped, setEditorTableStriped] = useState(true); // Striped by default
+  
+  // Widget metadata visibility settings
+  const [editorShowTitle, setEditorShowTitle] = useState(true);
+  const [editorShowDescription, setEditorShowDescription] = useState(true);
+  const [editorShowChartType, setEditorShowChartType] = useState(true);
+  const [editorShowDataSource, setEditorShowDataSource] = useState(true);
+  
+  // Store original values for cancel functionality
+  const [originalEditorValues, setOriginalEditorValues] = useState(null);
   
   const availableColors = [
     { value: "#3b82f6", label: "Blue" },
@@ -80,9 +103,6 @@ export default function DashboardPage({ params }) {
     { value: "#ec4899", label: "Pink" },
     { value: "#06b6d4", label: "Cyan" },
   ];
-
-  // ----- Global filter state -----
-  const [globalFilters, setGlobalFilters] = useState([]);
 
   // ----- Delete confirmation state -----
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -124,27 +144,16 @@ export default function DashboardPage({ params }) {
   });
   const [copiedEmbed, setCopiedEmbed] = useState(false);
 
-  // ----- Filter helpers -----
-  function addFilter() {
-    setGlobalFilters((prev) => [
-      ...prev,
-      { id: Date.now(), column: "", type: "text", operator: "contains", value: "", valueTo: "" },
-    ]);
-  }
-
-  function updateFilter(id, patch) {
-    setGlobalFilters((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
-  }
-
-  function removeFilter(id) {
-    setGlobalFilters((prev) => prev.filter((f) => f.id !== id));
-  }
-
   async function loadWidgets() {
     setLoadingWidgets(true);
     setWidgetsError(null);
     try {
-      const res = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}/widgets`);
+      const res = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}/widgets`, {
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+        },
+        credentials: "include",
+      });
       
       if (res.status === 403) {
         setAccessDenied(true);
@@ -160,13 +169,35 @@ export default function DashboardPage({ params }) {
       const widgetList = data.widgets || data;
       
       // Add default permissions if not present (full access until RBAC is implemented)
-      const enhancedWidgets = widgetList.map((w) => ({
-        ...w,
-        effectivePermissions: w.effectivePermissions || {
-          canView: true,
-          canEdit: true,
-        },
-      }));
+      // Also ensure visual_json and data_source_id are properly extracted
+      const enhancedWidgets = widgetList.map((w) => {
+        // If visual_json is null but query_config.visual_json exists, use it
+        if (!w.visual_json && w.query_config && w.query_config.visual_json) {
+          w.visual_json = w.query_config.visual_json;
+        }
+        // If data_source_id is null, try to get it from query_config or visual_json
+        if (!w.data_source_id) {
+          if (w.query_config && w.query_config.data_source_id) {
+            w.data_source_id = w.query_config.data_source_id;
+          } else if (w.visual_json && w.visual_json.data_source_id) {
+            w.data_source_id = w.visual_json.data_source_id;
+          }
+        }
+        
+        return {
+          ...w,
+          // Ensure config_json is preserved (it comes from chart_config in WidgetV2)
+          config_json: w.config_json || w.chart_config || {},
+          effectivePermissions: w.effectivePermissions || {
+            canView: true,
+            canEdit: true,
+          },
+        };
+      });
+      
+      // Note: If widgets are still missing data_source_id, the backend should have provided it
+      // through the fallback mechanism in WidgetV2.to_dict(). If not, we'll need to load
+      // data sources separately or the widgets will show an error (which is expected behavior).
       
       setWidgets(enhancedWidgets);
       
@@ -202,27 +233,25 @@ export default function DashboardPage({ params }) {
     return cols.includes(colName) || groups.includes(colName) || filters.some((f) => f.column === colName);
   }
 
-  function getAllAvailableColumns() {
-    const columnSet = new Set();
-    widgets.forEach((widget) => {
-      const v = widget.visual_json || {};
-      (v.columns || []).forEach((c) => columnSet.add(c));
-      (v.group_by || []).forEach((c) => columnSet.add(c));
-      (v.filters || []).forEach((f) => f.column && columnSet.add(f.column));
-      (v.aggregations || []).forEach((a) => a.column && a.column !== "*" && columnSet.add(a.column));
-    });
-    return Array.from(columnSet).sort();
-  }
 
   async function fetchWidgetData(widget) {
     const id = widget.id;
     const baseVisual = widget.visual_json;
-    const dataSourceId = widget.data_source_id;
+    let dataSourceId = widget.data_source_id;
+
+    // If data_source_id is missing, try to get it from query_config or visual_json
+    if (!dataSourceId) {
+      if (widget.query_config && widget.query_config.data_source_id) {
+        dataSourceId = widget.query_config.data_source_id;
+      } else if (baseVisual && baseVisual.data_source_id) {
+        dataSourceId = baseVisual.data_source_id;
+      }
+    }
 
     if (!baseVisual || !dataSourceId) {
       setWidgetResults((prev) => ({
         ...prev,
-        [id]: { loading: false, error: "Widget has no visual_json or data_source_id", result: null },
+        [id]: { loading: false, error: `Widget has no visual_json or data_source_id. visual_json: ${!!baseVisual}, data_source_id: ${!!dataSourceId}`, result: null },
       }));
       return;
     }
@@ -235,7 +264,11 @@ export default function DashboardPage({ params }) {
         // Execute raw SQL
         const resp = await fetch("http://127.0.0.1:8000/api/sql/execute", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { 
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+          },
+          credentials: "include",
           body: JSON.stringify({ data_source_id: dataSourceId, sql: baseVisual.raw_sql }),
         });
         if (!resp.ok) {
@@ -252,6 +285,14 @@ export default function DashboardPage({ params }) {
           result = { columns: data.columns, rows: data.rows };
         } else if (data.data && data.data.columns) {
           result = data.data;
+        } else {
+          // If no recognized format, log for debugging
+          console.warn("Unexpected SQL response format:", data);
+          throw new Error("Unexpected response format from SQL endpoint");
+        }
+        
+        if (!result || !result.columns || !result.rows) {
+          throw new Error("Invalid result format: missing columns or rows");
         }
         
         setWidgetResults((prev) => ({ ...prev, [id]: { loading: false, error: null, result } }));
@@ -260,40 +301,6 @@ export default function DashboardPage({ params }) {
       
       // Visual query mode
       const visual = JSON.parse(JSON.stringify(baseVisual));
-      if (!visual.filters) visual.filters = [];
-
-      const cfg = widget.config_json || {};
-      const filterMappings = cfg.filterMappings || [];
-
-      globalFilters.forEach((f) => {
-        const rawCol = (f.column || "").trim();
-        if (!rawCol) return;
-        const mapping = filterMappings.find((m) => m.filterColumn === rawCol);
-        const targetCol = mapping ? mapping.widgetColumn : rawCol;
-        if (!targetCol || !widgetUsesColumn(widget, targetCol)) return;
-
-        if (f.type === "text") {
-          if (f.operator === "contains") visual.filters.push({ column: targetCol, operator: "ILIKE", value: `%${f.value}%` });
-          else if (f.operator === "equals") visual.filters.push({ column: targetCol, operator: "=", value: f.value });
-          else if (f.operator === "starts") visual.filters.push({ column: targetCol, operator: "ILIKE", value: `${f.value}%` });
-        } else if (f.type === "date") {
-          if (f.operator === "between") {
-            if (f.value) visual.filters.push({ column: targetCol, operator: ">=", value: f.value });
-            if (f.valueTo) visual.filters.push({ column: targetCol, operator: "<=", value: f.valueTo });
-          } else {
-            visual.filters.push({ column: targetCol, operator: f.operator, value: f.value });
-          }
-        } else if (f.type === "number") {
-          const v1 = f.value === "" ? null : Number(f.value);
-          const v2 = f.valueTo === "" ? null : Number(f.valueTo);
-          if (f.operator === "between") {
-            if (v1 !== null) visual.filters.push({ column: targetCol, operator: ">=", value: v1 });
-            if (v2 !== null) visual.filters.push({ column: targetCol, operator: "<=", value: v2 });
-          } else if (v1 !== null) {
-            visual.filters.push({ column: targetCol, operator: f.operator, value: v1 });
-          }
-        }
-      });
 
       const resp = await fetch("http://127.0.0.1:8000/api/visual-query/preview", {
           method: "POST",
@@ -326,26 +333,15 @@ export default function DashboardPage({ params }) {
     }, 10);
   }
 
-  async function saveFiltersToDashboard() {
-    try {
-      const resp = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}/filters`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filters_json: globalFilters }),
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      alert("Filters saved as default for this dashboard.");
-    } catch (err) {
-      alert("Error saving filters: " + err.message);
-    }
-  }
-
   // ----- Share dashboard functions -----
   async function loadShareLinks() {
     if (!dashboardId) return;
     setLoadingShares(true);
     try {
       const resp = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}/shares`, {
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+        },
         credentials: "include",
       });
       if (resp.ok) {
@@ -376,7 +372,10 @@ export default function DashboardPage({ params }) {
       };
       const resp = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}/shares`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+        },
         credentials: "include",
         body: JSON.stringify(payload),
       });
@@ -402,6 +401,9 @@ export default function DashboardPage({ params }) {
     try {
       const resp = await fetch(`http://127.0.0.1:8000/api/shares/${token}`, {
         method: "DELETE",
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+        },
         credentials: "include",
       });
       if (!resp.ok) throw new Error(await resp.text());
@@ -415,7 +417,10 @@ export default function DashboardPage({ params }) {
     try {
       const resp = await fetch(`http://127.0.0.1:8000/api/shares/${token}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+        },
         credentials: "include",
         body: JSON.stringify({ isActive }),
       });
@@ -441,7 +446,12 @@ export default function DashboardPage({ params }) {
     
     async function loadDashboard() {
       try {
-        const res = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}`);
+        const res = await fetch(`http://127.0.0.1:8000/api/dashboards/${dashboardId}`, {
+          headers: {
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+          },
+          credentials: "include",
+        });
         
         if (res.status === 403) {
           setAccessDenied(true);
@@ -477,21 +487,78 @@ export default function DashboardPage({ params }) {
   async function handleLayoutChange(currentLayout, allLayouts) {
     setLayouts(allLayouts);
     const lgLayout = allLayouts.lg || currentLayout;
-    for (const item of lgLayout) {
-      const widgetId = parseInt(item.i, 10);
-      const widget = widgets.find((w) => w.id === widgetId);
-      if (!widget) continue;
-      if (widget.pos_x === item.x && widget.pos_y === item.y && widget.width === item.w && widget.height === item.h) continue;
-      try {
-        await fetch(`http://127.0.0.1:8000/api/widgets/${widgetId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pos_x: item.x, pos_y: item.y, width: item.w, height: item.h }),
-        });
-      } catch (err) {
-        console.error("Failed to update widget layout", widgetId, err);
+    
+    // Save positions for all widgets that changed
+    const updatePromises = lgLayout.map(async (item) => {
+      const widgetIdStr = String(item.i); // Keep as string to support UUIDs
+      const widget = widgets.find((w) => String(w.id) === widgetIdStr);
+      if (!widget) return;
+      
+      // Check if position/size actually changed
+      // Check both legacy fields (pos_x, pos_y, width, height) and new position object
+      const currentPosX = widget.pos_x !== undefined ? widget.pos_x : (widget.position?.x ?? 0);
+      const currentPosY = widget.pos_y !== undefined ? widget.pos_y : (widget.position?.y ?? 0);
+      const currentWidth = widget.width !== undefined ? widget.width : (widget.position?.w ?? 4);
+      const currentHeight = widget.height !== undefined ? widget.height : (widget.position?.h ?? 3);
+      
+      // Compare with new position
+      if (currentPosX === item.x && currentPosY === item.y && 
+          currentWidth === item.w && currentHeight === item.h) {
+        return; // No change, skip update
       }
-    }
+      
+      try {
+        const resp = await fetch(`http://127.0.0.1:8000/api/widgets/${widgetIdStr}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+          },
+          credentials: "include",
+          body: JSON.stringify({ 
+            pos_x: item.x, 
+            pos_y: item.y, 
+            width: item.w, 
+            height: item.h 
+          }),
+        });
+        
+        if (!resp.ok) {
+          const errorText = await resp.text();
+          console.error(`Failed to update widget layout for ${widgetIdStr}:`, errorText);
+          return;
+        }
+        
+        // Update local state to reflect saved position
+        // Update both legacy fields and position object for consistency
+        setWidgets((prev) => prev.map((w) => {
+          if (String(w.id) === widgetIdStr) {
+            return {
+              ...w,
+              pos_x: item.x,
+              pos_y: item.y,
+              width: item.w,
+              height: item.h,
+              position: {
+                ...(w.position || {}),
+                x: item.x,
+                y: item.y,
+                w: item.w,
+                h: item.h,
+              },
+            };
+          }
+          return w;
+        }));
+      } catch (err) {
+        console.error(`Failed to update widget layout for ${widgetIdStr}:`, err);
+      }
+    });
+    
+    // Wait for all updates to complete (but don't block UI)
+    Promise.all(updatePromises).catch((err) => {
+      console.error("Error updating widget layouts:", err);
+    });
   }
 
   function openEditor(widget) {
@@ -507,10 +574,94 @@ export default function DashboardPage({ params }) {
     setEditorColors(cfg.colors ?? ["#3b82f6", "#22c55e", "#f97316", "#a855f7", "#eab308", "#64748b"]);
     setEditorFormat(cfg.format ?? "number");
     setEditorFilterMappings(cfg.filterMappings ?? []);
+    // Initialize table colors (defaults match original gray/white theme)
+    const tableHeaderBg = cfg.tableHeaderBg ?? "#f3f4f6";
+    const tableHeaderText = cfg.tableHeaderText ?? "#1f2937";
+    const tableRowBg = cfg.tableRowBg ?? "transparent";
+    const tableRowText = cfg.tableRowText ?? "#374151";
+    const tableBorder = cfg.tableBorder ?? "#e5e7eb";
+    const tableStriped = cfg.tableStriped ?? true;
+    
+    setEditorTableHeaderBg(tableHeaderBg);
+    setEditorTableHeaderText(tableHeaderText);
+    setEditorTableRowBg(tableRowBg);
+    setEditorTableRowText(tableRowText);
+    setEditorTableBorder(tableBorder);
+    setEditorTableStriped(tableStriped);
+    
+    // Initialize visibility settings
+    setEditorShowTitle(cfg.showTitle ?? true);
+    setEditorShowDescription(cfg.showDescription ?? true);
+    setEditorShowChartType(cfg.showChartType ?? true);
+    setEditorShowDataSource(cfg.showDataSource ?? true);
+    
+    // Initialize chart color settings
+    setEditorChartBackground(cfg.chartBackground ?? "transparent");
+    setEditorTextColor(cfg.textColor ?? cfg.fontColor ?? "#e5e7eb");
+    setEditorAxisLineColor(cfg.axisLineColor ?? "#4b5563");
+    setEditorGridLineColor(cfg.gridLineColor ?? "#1f2937");
+    setEditorLegendTextColor(cfg.legendTextColor ?? "#e5e7eb");
+    
+    // Store ALL original values for cancel functionality
+    setOriginalEditorValues({
+      title: widget.title || "",
+      description: widget.description || "",
+      chartType: widget.chart_type || "bar",
+      showChart: cfg.showChart ?? true,
+      showTable: cfg.showTable ?? true,
+      color: cfg.color ?? "#3b82f6",
+      colors: cfg.colors ?? ["#3b82f6", "#22c55e", "#f97316", "#a855f7", "#eab308", "#64748b"],
+      format: cfg.format ?? "number",
+      filterMappings: cfg.filterMappings ?? [],
+      tableHeaderBg,
+      tableHeaderText,
+      tableRowBg,
+      tableRowText,
+      tableBorder,
+      tableStriped,
+      showTitle: cfg.showTitle ?? true,
+      showDescription: cfg.showDescription ?? true,
+      showChartType: cfg.showChartType ?? true,
+      showDataSource: cfg.showDataSource ?? true,
+      chartBackground: cfg.chartBackground ?? "transparent",
+      textColor: cfg.textColor ?? cfg.fontColor ?? "#e5e7eb",
+      axisLineColor: cfg.axisLineColor ?? "#4b5563",
+      gridLineColor: cfg.gridLineColor ?? "#1f2937",
+      legendTextColor: cfg.legendTextColor ?? "#e5e7eb",
+    });
+    
     setEditorOpen(true);
   }
 
   function closeEditor() {
+    // Revert ALL values to original on cancel
+    if (originalEditorValues) {
+      setEditorTitle(originalEditorValues.title);
+      setEditorDescription(originalEditorValues.description);
+      setEditorChartType(originalEditorValues.chartType);
+      setEditorShowChart(originalEditorValues.showChart);
+      setEditorShowTable(originalEditorValues.showTable);
+      setEditorColor(originalEditorValues.color);
+      setEditorColors(originalEditorValues.colors);
+      setEditorFormat(originalEditorValues.format);
+      setEditorFilterMappings(originalEditorValues.filterMappings);
+      setEditorTableHeaderBg(originalEditorValues.tableHeaderBg);
+      setEditorTableHeaderText(originalEditorValues.tableHeaderText);
+      setEditorTableRowBg(originalEditorValues.tableRowBg);
+      setEditorTableRowText(originalEditorValues.tableRowText);
+      setEditorTableBorder(originalEditorValues.tableBorder);
+      setEditorTableStriped(originalEditorValues.tableStriped);
+      setEditorShowTitle(originalEditorValues.showTitle);
+      setEditorShowDescription(originalEditorValues.showDescription);
+      setEditorShowChartType(originalEditorValues.showChartType);
+      setEditorShowDataSource(originalEditorValues.showDataSource);
+      setEditorChartBackground(originalEditorValues.chartBackground);
+      setEditorTextColor(originalEditorValues.textColor);
+      setEditorAxisLineColor(originalEditorValues.axisLineColor);
+      setEditorGridLineColor(originalEditorValues.gridLineColor);
+      setEditorLegendTextColor(originalEditorValues.legendTextColor);
+      setOriginalEditorValues(null);
+    }
     setEditorOpen(false);
     setEditorWidgetId(null);
   }
@@ -522,7 +673,11 @@ export default function DashboardPage({ params }) {
     try {
       const resp = await fetch(`http://127.0.0.1:8000/api/widgets/${editorWidgetId}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+          },
+          credentials: "include",
           body: JSON.stringify({
             title: editorTitle,
             description: editorDescription,
@@ -534,13 +689,58 @@ export default function DashboardPage({ params }) {
               colors: editorColors,
               format: editorFormat,
               filterMappings: editorFilterMappings,
+              // Visibility settings
+              showTitle: editorShowTitle,
+              showDescription: editorShowDescription,
+              showChartType: editorShowChartType,
+              showDataSource: editorShowDataSource,
+              // Chart color settings
+              chartBackground: editorChartBackground,
+              textColor: editorTextColor,
+              fontColor: editorTextColor, // Alias for compatibility
+              axisLineColor: editorAxisLineColor,
+              gridLineColor: editorGridLineColor,
+              legendTextColor: editorLegendTextColor,
+              // Table-specific colors
+              tableHeaderBg: editorTableHeaderBg,
+              tableHeaderText: editorTableHeaderText,
+              tableRowBg: editorTableRowBg,
+              tableRowText: editorTableRowText,
+              tableBorder: editorTableBorder,
+              tableStriped: editorTableStriped,
             },
           }),
       });
       if (!resp.ok) throw new Error(`Save error (${resp.status}): ${await resp.text()}`);
       const updated = await resp.json();
-      setWidgets((prev) => prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)));
+      // Update widget in state - use the config_json from backend response
+      setWidgets((prev) => prev.map((w) => {
+        if (String(w.id) === String(editorWidgetId)) {
+          // Merge the updated widget, ensuring config_json is properly set
+          const mergedConfig = {
+            ...(w.config_json || {}),
+            ...(updated.config_json || {}),
+            // Ensure table colors are included from what we just saved
+            tableHeaderBg: editorTableHeaderBg,
+            tableHeaderText: editorTableHeaderText,
+            tableRowBg: editorTableRowBg,
+            tableRowText: editorTableRowText,
+            tableBorder: editorTableBorder,
+            tableStriped: editorTableStriped,
+          };
+          return {
+            ...w,
+            ...updated,
+            config_json: mergedConfig
+          };
+        }
+        return w;
+      }));
+      // Clear original values after successful save
+      setOriginalEditorValues(null);
       closeEditor();
+      // Show success toast
+      showToast("Widget updated successfully", "success");
     } catch (err) {
       setEditorError(err.message);
     } finally {
@@ -565,13 +765,81 @@ export default function DashboardPage({ params }) {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const resp = await fetch(`http://127.0.0.1:8000/api/widgets/${deleteWidgetId}`, { method: "DELETE" });
-      if (!resp.ok) throw new Error(`Delete error (${resp.status}): ${await resp.text()}`);
-      setWidgets((prev) => prev.filter((w) => w.id !== deleteWidgetId));
-      setWidgetResults((prev) => { const u = { ...prev }; delete u[deleteWidgetId]; return u; });
+      const widgetIdStr = String(deleteWidgetId);
+      
+      // Check if backend is reachable first
+      let resp;
+      try {
+        resp = await fetch(`http://127.0.0.1:8000/api/widgets/${widgetIdStr}`, {
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        });
+      } catch (fetchError) {
+        // Network error - backend might be down
+        if (fetchError.name === "TypeError" || fetchError.message.includes("Failed to fetch")) {
+          throw new Error("Unable to connect to server. Please check if the backend is running.");
+        }
+        throw fetchError;
+      }
+      
+      if (!resp.ok) {
+        const errorText = await resp.text();
+        let errorMessage = `Delete failed (${resp.status})`;
+        try {
+          const errorJson = JSON.parse(errorText);
+          errorMessage = errorJson.error || errorJson.message || errorMessage;
+        } catch {
+          errorMessage = errorText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      
+      // Parse response (might be empty or JSON)
+      let result;
+      const contentType = resp.headers.get("content-type");
+      if (contentType && contentType.includes("application/json")) {
+        result = await resp.json();
+      }
+      
+      // Store widget title before closing modal (it gets cleared in closeDeleteConfirm)
+      const deletedWidgetTitle = deleteWidgetTitle;
+      
+      // Remove widget from state
+      setWidgets((prev) => prev.filter((w) => String(w.id) !== widgetIdStr));
+      setWidgetResults((prev) => { 
+        const u = { ...prev }; 
+        delete u[deleteWidgetId]; 
+        return u; 
+      });
+      
+      // Update layout to remove deleted widget
+      setLayouts((prev) => {
+        const updated = { ...prev };
+        Object.keys(updated).forEach((breakpoint) => {
+          updated[breakpoint] = (updated[breakpoint] || []).filter(
+            (item) => String(item.i) !== widgetIdStr
+          );
+        });
+        return updated;
+      });
+      
       closeDeleteConfirm();
+      // Show success toast
+      showToast(`Widget "${deletedWidgetTitle}" deleted successfully`, "success");
     } catch (err) {
-      setDeleteError(err.message);
+      console.error("Delete widget error:", err);
+      // Provide more helpful error messages
+      if (err.message.includes("Unable to connect") || err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
+        setDeleteError("Unable to connect to server. Please check if the backend is running.");
+      } else if (err.message.includes("CORS")) {
+        setDeleteError("CORS error. Please check server configuration.");
+      } else {
+        setDeleteError(err.message || "Failed to delete widget. Please try again.");
+      }
     } finally {
       setDeleting(false);
     }
@@ -579,28 +847,79 @@ export default function DashboardPage({ params }) {
 
   function renderWidgetCard(widget) {
     const state = widgetResults[widget.id] || { loading: false, error: null, result: null };
-    const chartType = widget.chart_type || "bar";
-    const chartOpt = buildChartOption(state.result, chartType);
-    const kpiData = chartType === "kpi" ? extractKpi(state.result) : null;
+    const isEditing = editorOpen && String(editorWidgetId) === String(widget.id);
+    // Use editor chart type when editing, otherwise use widget's chart type
+    const chartType = isEditing ? editorChartType : (widget.chart_type || "bar");
     const cfg = widget.config_json || {};
-    const palette = cfg.colors && cfg.colors.length > 0 ? cfg.colors : ["#3b82f6", "#22c55e", "#f97316", "#a855f7", "#eab308", "#64748b"];
+    // Use editor values for live preview when editing this widget
+    const chartConfig = isEditing ? {
+      ...cfg,
+      color: editorColor,
+      colors: editorColors,
+      chartBackground: editorChartBackground,
+      textColor: editorTextColor,
+      fontColor: editorTextColor, // Alias for compatibility
+      axisLineColor: editorAxisLineColor,
+      gridLineColor: editorGridLineColor,
+      legendTextColor: editorLegendTextColor,
+    } : cfg;
+    const chartOpt = buildChartOption(state.result, chartType, chartConfig);
+    const kpiData = chartType === "kpi" ? extractKpi(state.result) : null;
+    
+    // Use editor values for live preview when editing this widget
+    const previewCfg = isEditing ? {
+      ...cfg,
+      tableHeaderBg: editorTableHeaderBg,
+      tableHeaderText: editorTableHeaderText,
+      tableRowBg: editorTableRowBg,
+      tableRowText: editorTableRowText,
+      tableBorder: editorTableBorder,
+      tableStriped: editorTableStriped,
+    } : cfg;
+    
+    // Use editor colors for live preview when editing, otherwise use config colors
+    const palette = isEditing 
+      ? (editorColors && editorColors.length > 0 ? editorColors : ["#3b82f6", "#22c55e", "#f97316", "#a855f7", "#eab308", "#64748b"])
+      : (cfg.colors && cfg.colors.length > 0 ? cfg.colors : ["#3b82f6", "#22c55e", "#f97316", "#a855f7", "#eab308", "#64748b"]);
     
     // Check widget permissions
     const widgetPerms = widget.effectivePermissions || {};
     const canEditWidget = widgetPerms.canEdit !== false && dashboardPermissions.canEdit !== false;
 
+    // Get visibility settings (use editor state if editing, otherwise from config)
+    const showTitle = isEditing ? editorShowTitle : (cfg.showTitle ?? true);
+    const showDescription = isEditing ? editorShowDescription : (cfg.showDescription ?? true);
+    const showChartType = isEditing ? editorShowChartType : (cfg.showChartType ?? true);
+    const showDataSource = isEditing ? editorShowDataSource : (cfg.showDataSource ?? true);
+    const showChart = isEditing ? editorShowChart : (cfg.showChart !== false);
+    const showTable = isEditing ? editorShowTable : (cfg.showTable !== false);
+    
+    // Use editor values for title, description, and chart type when editing
+    const displayTitle = isEditing ? editorTitle : widget.title;
+    const displayDescription = isEditing ? editorDescription : widget.description;
+    const displayChartType = isEditing ? editorChartType : chartType;
+    
+    // Format data source ID to show only first 8 characters
+    const formatDataSourceId = (id) => {
+      if (!id) return "";
+      const str = String(id);
+      return str.length > 8 ? str.substring(0, 8) + "..." : str;
+    };
+
     return (
       <div key={widget.id} className="widget-card">
         <div className="widget-header">
           <div>
-            <span className="widget-title">{widget.title}</span>
-            {widget.description && (
-              <p style={{ fontSize: "11px", color: "var(--text-tertiary)", margin: "2px 0 0 0" }}>{widget.description}</p>
+            {showTitle && <span className="widget-title">{displayTitle}</span>}
+            {showDescription && displayDescription && (
+              <p style={{ fontSize: "11px", color: "var(--text-tertiary)", margin: "2px 0 0 0" }}>{displayDescription}</p>
             )}
           </div>
           <div className="widget-meta">
-            <span className="widget-tag">{chartType}</span>
-            <span className="widget-tag">DS {widget.data_source_id}</span>
+            {showChartType && <span className="widget-tag">{displayChartType}</span>}
+            {showDataSource && widget.data_source_id && (
+              <span className="widget-tag" title={widget.data_source_id}>DS {formatDataSourceId(widget.data_source_id)}</span>
+            )}
             {canEditWidget && (
               <div className="widget-actions">
                 <button className="widget-action-btn react-grid-no-drag" onClick={() => openEditor(widget)} title="Edit">
@@ -629,8 +948,60 @@ export default function DashboardPage({ params }) {
               </div>
             )}
 
-            {cfg.showChart !== false && chartOpt && chartType !== "table" && chartType !== "kpi" && (
-                <div style={{ width: "100%", height: "100%" }}>
+            {chartType === "table" && state.result.columns && state.result.rows && (
+              <div style={{ width: "100%", overflow: "auto", maxHeight: "400px" }}>
+                <table style={{ 
+                  width: "100%", 
+                  borderCollapse: "collapse", 
+                  fontSize: "12px",
+                  border: `1px solid ${previewCfg.tableBorder || "#e5e7eb"}`
+                }}>
+                  <thead>
+                    <tr style={{ borderBottom: `1px solid ${previewCfg.tableBorder || "#e5e7eb"}` }}>
+                      {state.result.columns.map((col, idx) => (
+                        <th key={idx} style={{ 
+                          padding: "8px", 
+                          textAlign: "left", 
+                          fontWeight: "600", 
+                          color: previewCfg.tableHeaderText || "#1f2937", 
+                          background: previewCfg.tableHeaderBg || "#f3f4f6",
+                          borderRight: idx < state.result.columns.length - 1 ? `1px solid ${previewCfg.tableBorder || "#e5e7eb"}` : "none"
+                        }}>
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.result.rows.map((row, rowIdx) => {
+                      const isStriped = (previewCfg.tableStriped !== false) && rowIdx % 2 === 1; // Default to true
+                      const rowBg = isStriped 
+                        ? (previewCfg.tableRowBg === "transparent" ? "#f9fafb" : previewCfg.tableRowBg) // Light gray for striped
+                        : (previewCfg.tableRowBg === "transparent" ? "transparent" : previewCfg.tableRowBg);
+                      return (
+                        <tr key={rowIdx} style={{ 
+                          borderBottom: `1px solid ${previewCfg.tableBorder || "#e5e7eb"}`,
+                          background: rowBg
+                        }}>
+                          {row.map((cell, cellIdx) => (
+                            <td key={cellIdx} style={{ 
+                              padding: "8px", 
+                              color: previewCfg.tableRowText || "#374151",
+                              borderRight: cellIdx < row.length - 1 ? `1px solid ${previewCfg.tableBorder || "#e5e7eb"}` : "none"
+                            }}>
+                              {String(cell ?? "")}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {showChart && chartOpt && chartType !== "table" && chartType !== "kpi" && (
+                <div style={{ width: "100%", height: "100%", minHeight: "200px" }}>
                 <ReactECharts
                     option={{
                       ...chartOpt,
@@ -665,9 +1036,31 @@ export default function DashboardPage({ params }) {
             )}
             </>
           )}
+          
+          {!state.loading && !state.error && !state.result && (
+            <div style={{ 
+              display: "flex", 
+              flexDirection: "column", 
+              alignItems: "center", 
+              justifyContent: "center", 
+              padding: "40px 20px",
+              color: "var(--text-tertiary)",
+              textAlign: "center"
+            }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" width="48" height="48" style={{ marginBottom: "12px", opacity: 0.5 }}>
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="3" y1="9" x2="21" y2="9" />
+                <line x1="3" y1="15" x2="21" y2="15" />
+                <line x1="9" y1="3" x2="9" y2="21" />
+                <line x1="15" y1="3" x2="15" y2="21" />
+              </svg>
+              <p style={{ fontSize: "13px", margin: 0 }}>No data available</p>
+              <p style={{ fontSize: "11px", margin: "4px 0 0 0", opacity: 0.7 }}>Click refresh or check widget configuration</p>
+            </div>
+          )}
         </div>
 
-        {cfg.showTable !== false && state.result?.columns && state.result?.rows && (
+        {showTable && state.result?.columns && state.result?.rows && (
           <div className="widget-footer">
             <table className="widget-footer-table">
                   <thead>
@@ -757,7 +1150,11 @@ export default function DashboardPage({ params }) {
                 </button>
                 <button
                   className="btn btn-secondary" 
-                  onClick={() => router.push(`/admin/dashboards/${dashboardId}/permissions`)}
+                  onClick={() => {
+                    if (dashboardId) {
+                      router.push(`/admin/dashboards/${dashboardId}/permissions`);
+                    }
+                  }}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -775,70 +1172,6 @@ export default function DashboardPage({ params }) {
           </div>
         </div>
       </div>
-
-      {/* Filter Bar */}
-      <div className="filter-bar">
-        <div className="filter-bar-header">
-          <span className="filter-label">Filters</span>
-          <button className="filter-chip" onClick={addFilter}>
-            {Icons.plus}
-            Add filter
-                  </button>
-          <div style={{ marginLeft: "auto", display: "flex", gap: "8px" }}>
-            <button className="btn btn-primary btn-sm" onClick={refreshAllWidgets}>Apply</button>
-              {globalFilters.length > 0 && (
-                <>
-                <button className="btn btn-secondary btn-sm" onClick={clearAllFilters}>Clear</button>
-                <button className="btn btn-sm" style={{ background: "rgba(16, 185, 129, 0.1)", color: "var(--accent-green)", border: "1px solid rgba(16, 185, 129, 0.2)" }} onClick={saveFiltersToDashboard}>Save as default</button>
-                </>
-              )}
-            </div>
-          </div>
-
-        {globalFilters.map((f) => (
-          <div key={f.id} className="filter-row">
-            <select className="form-select" style={{ width: "160px" }} value={f.column} onChange={(e) => updateFilter(f.id, { column: e.target.value })}>
-                <option value="">Select column...</option>
-              {getAllAvailableColumns().map((col) => <option key={col} value={col}>{col}</option>)}
-              </select>
-            <select className="form-select" style={{ width: "100px" }} value={f.type} onChange={(e) => updateFilter(f.id, { type: e.target.value })}>
-                <option value="text">Text</option>
-                <option value="date">Date</option>
-                <option value="number">Number</option>
-              </select>
-            <select className="form-select" style={{ width: "120px" }} value={f.operator} onChange={(e) => updateFilter(f.id, { operator: e.target.value })}>
-              {f.type === "text" ? (
-                  <>
-                    <option value="contains">contains</option>
-                    <option value="equals">equals</option>
-                    <option value="starts">starts with</option>
-                  </>
-              ) : (
-                  <>
-                    <option value="=">=</option>
-                    <option value=">">&gt;</option>
-                    <option value="<">&lt;</option>
-                    <option value="between">between</option>
-                  </>
-                )}
-              </select>
-              {f.operator !== "between" ? (
-              <input type={f.type === "date" ? "date" : "text"} className="form-input" style={{ width: "140px" }} value={f.value} onChange={(e) => updateFilter(f.id, { value: e.target.value })} placeholder="Value" />
-              ) : (
-                <>
-                <input type={f.type === "date" ? "date" : "text"} className="form-input" style={{ width: "100px" }} value={f.value} onChange={(e) => updateFilter(f.id, { value: e.target.value })} placeholder="From" />
-                <span style={{ color: "var(--text-tertiary)" }}>to</span>
-                <input type={f.type === "date" ? "date" : "text"} className="form-input" style={{ width: "100px" }} value={f.valueTo} onChange={(e) => updateFilter(f.id, { valueTo: e.target.value })} placeholder="To" />
-                </>
-              )}
-            <button className="btn btn-danger btn-sm" onClick={() => removeFilter(f.id)}>✕</button>
-            </div>
-        ))}
-
-          {globalFilters.length === 0 && (
-          <p className="filter-placeholder">No filters active. Click "+ Add filter" to create one.</p>
-          )}
-        </div>
 
       {/* Dashboard Content */}
       {loadingWidgets && <div className="empty-state"><p>Loading widgets...</p></div>}
@@ -1381,116 +1714,460 @@ export default function DashboardPage({ params }) {
             <button className="drawer-close" onClick={closeEditor}>✕</button>
             </div>
 
-          <div className="drawer-body">
-            <div className="form-group">
-              <label className="form-label">Title</label>
-              <input type="text" className="form-input" value={editorTitle} onChange={(e) => setEditorTitle(e.target.value)} />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Description</label>
-              <textarea className="form-input" rows={3} value={editorDescription} onChange={(e) => setEditorDescription(e.target.value)} />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Chart Type</label>
-              <select className="form-select" value={editorChartType} onChange={(e) => setEditorChartType(e.target.value)}>
-                {SUPPORTED_CHART_TYPES.map((t) => <option key={t} value={t}>{CHART_TYPE_LABELS[t] || t}</option>)}
-              </select>
-            </div>
-
-            <button className="btn btn-secondary" style={{ width: "100%", marginBottom: "16px" }} onClick={() => window.location.href = `/?editWidget=${editorWidgetId}&dashboardId=${dashboardId}`}>
-              Edit Data Query...
-            </button>
-
-            <div className="form-group">
-              <label className="form-label">Display Settings</label>
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" }}>
-                  <input type="checkbox" checked={editorShowChart} onChange={(e) => setEditorShowChart(e.target.checked)} />
-      Show chart
-    </label>
-                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" }}>
-                  <input type="checkbox" checked={editorShowTable} onChange={(e) => setEditorShowTable(e.target.checked)} />
-      Show table
-    </label>
-  </div>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Color Palette</label>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", padding: "12px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-md)", marginBottom: "8px" }}>
-    {editorColors.map((color, idx) => (
-      <div
-        key={idx}
-                    onClick={() => setEditorColors(editorColors.filter((_, i) => i !== idx))}
-                    style={{ width: "28px", height: "28px", borderRadius: "4px", backgroundColor: color, cursor: "pointer", border: "2px solid rgba(255,255,255,0.2)", position: "relative" }}
-                    title="Click to remove"
-                  >
-                    <span style={{ position: "absolute", top: "-6px", right: "-6px", width: "14px", height: "14px", borderRadius: "50%", backgroundColor: "var(--accent-red)", color: "white", fontSize: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>×</span>
-      </div>
-    ))}
-                {editorColors.length === 0 && <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>No colors</span>}
-  </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                {availableColors.map((c) => (
-                  <div
-                    key={c.value}
-                    onClick={() => !editorColors.includes(c.value) && setEditorColors([...editorColors, c.value])}
-                    style={{ width: "24px", height: "24px", borderRadius: "4px", backgroundColor: c.value, cursor: editorColors.includes(c.value) ? "default" : "pointer", opacity: editorColors.includes(c.value) ? 0.3 : 1, border: "1px solid rgba(255,255,255,0.1)" }}
-                    title={editorColors.includes(c.value) ? `${c.label} (added)` : `Add ${c.label}`}
-                  />
-                ))}
-  </div>
-</div>
-
-            <div className="form-group">
-              <label className="form-label">Number Format</label>
-              <select className="form-select" value={editorFormat} onChange={(e) => setEditorFormat(e.target.value)}>
-    <option value="number">Number</option>
-    <option value="percent">Percent</option>
-    <option value="currency">Currency</option>
-  </select>
+          <div className="drawer-body" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            {/* Basic Information Section */}
+            <div style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "16px" }}>
+              <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--text-primary)" }}>Basic Information</h3>
+              <div className="form-group">
+                <label className="form-label">Title</label>
+                <input type="text" className="form-input" value={editorTitle} onChange={(e) => setEditorTitle(e.target.value)} placeholder="Widget title" />
               </div>
 
-            {globalFilters.length > 0 && (
               <div className="form-group">
-                <label className="form-label">Filter Mappings</label>
-              {globalFilters.map((f) => {
-                  const mapping = editorFilterMappings.find((m) => m.filterColumn === f.column) || {};
-                return (
-                    <div key={f.id} style={{ marginBottom: "8px" }}>
-                      <div style={{ fontSize: "12px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
-                        Filter <code style={{ background: "var(--bg-elevated)", padding: "2px 6px", borderRadius: "4px" }}>{f.column}</code> → widget field:
-                    </div>
-                    <input
-                      type="text"
-                        className="form-input"
-                        value={mapping.widgetColumn || f.column || ""}
-                      onChange={(e) => {
-                        const newVal = e.target.value;
-                        setEditorFilterMappings((prev) => {
-                            const idx = prev.findIndex((m) => m.filterColumn === f.column);
-                            if (idx === -1) return [...prev, { filterColumn: f.column, widgetColumn: newVal }];
-                          const next = [...prev];
-                            next[idx] = { ...next[idx], widgetColumn: newVal };
-                          return next;
-                        });
-                      }}
-                      placeholder={`Widget column (default: ${f.column})`}
-                    />
-                  </div>
-                );
-              })}
+                <label className="form-label">Description</label>
+                <textarea className="form-input" rows={2} value={editorDescription} onChange={(e) => setEditorDescription(e.target.value)} placeholder="Optional description" />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Chart Type</label>
+                <select className="form-select" value={editorChartType} onChange={(e) => setEditorChartType(e.target.value)}>
+                  {SUPPORTED_CHART_TYPES.map((t) => <option key={t} value={t}>{CHART_TYPE_LABELS[t] || t}</option>)}
+                </select>
+                <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "4px" }}>
+                  Changing chart type may require adjusting your data query
+                </p>
+              </div>
             </div>
+
+            {/* Visualization Settings - Only for chart types */}
+            {(editorChartType !== "table" && editorChartType !== "kpi") && (
+              <div style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "16px" }}>
+                <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--text-primary)" }}>Visualization</h3>
+                
+                <div className="form-group">
+                  <label className="form-label">Display Options</label>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer", padding: "8px", borderRadius: "var(--radius-sm)", background: editorShowChart ? "var(--bg-tertiary)" : "transparent" }}>
+                      <input type="checkbox" checked={editorShowChart} onChange={(e) => setEditorShowChart(e.target.checked)} />
+                      <span>Show chart visualization</span>
+                    </label>
+                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer", padding: "8px", borderRadius: "var(--radius-sm)", background: editorShowTable ? "var(--bg-tertiary)" : "transparent" }}>
+                      <input type="checkbox" checked={editorShowTable} onChange={(e) => setEditorShowTable(e.target.checked)} />
+                      <span>Show data table below chart</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Color Palette - Only for charts that use colors */}
+                {!["table", "kpi", "gauge"].includes(editorChartType) && (
+                  <div className="form-group">
+                    <label className="form-label">Color Palette</label>
+                    <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "8px" }}>
+                      Click colors to remove, or select from palette below to add
+                    </p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", padding: "12px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-md)", marginBottom: "8px", minHeight: "40px" }}>
+                      {editorColors.map((color, idx) => (
+                        <div
+                          key={idx}
+                          onClick={() => setEditorColors(editorColors.filter((_, i) => i !== idx))}
+                          style={{ width: "32px", height: "32px", borderRadius: "4px", backgroundColor: color, cursor: "pointer", border: "2px solid rgba(255,255,255,0.2)", position: "relative", transition: "transform 0.2s" }}
+                          title="Click to remove"
+                          onMouseEnter={(e) => e.currentTarget.style.transform = "scale(1.1)"}
+                          onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}
+                        >
+                          <span style={{ position: "absolute", top: "-6px", right: "-6px", width: "16px", height: "16px", borderRadius: "50%", backgroundColor: "var(--accent-red)", color: "white", fontSize: "11px", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>×</span>
+                        </div>
+                      ))}
+                      {editorColors.length === 0 && <span style={{ fontSize: "12px", color: "var(--text-tertiary)", alignSelf: "center" }}>No colors selected</span>}
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                      {availableColors.map((c) => (
+                        <div
+                          key={c.value}
+                          onClick={() => !editorColors.includes(c.value) && setEditorColors([...editorColors, c.value])}
+                          style={{ width: "28px", height: "28px", borderRadius: "4px", backgroundColor: c.value, cursor: editorColors.includes(c.value) ? "not-allowed" : "pointer", opacity: editorColors.includes(c.value) ? 0.3 : 1, border: "2px solid rgba(255,255,255,0.1)", transition: "transform 0.2s" }}
+                          title={editorColors.includes(c.value) ? `${c.label} (already added)` : `Add ${c.label}`}
+                          onMouseEnter={(e) => !editorColors.includes(c.value) && (e.currentTarget.style.transform = "scale(1.1)")}
+                          onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Chart Color Settings - For all chart types */}
+                <div className="form-group" style={{ marginTop: "16px" }}>
+                  <label className="form-label">Chart Colors</label>
+                  <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "12px" }}>
+                    Customize colors for different parts of the chart
+                  </p>
+                  
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Chart Background</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorChartBackground === "transparent" ? "#000000" : editorChartBackground} 
+                          onChange={(e) => setEditorChartBackground(e.target.value)}
+                          onClick={() => editorChartBackground === "transparent" && setEditorChartBackground("#ffffff")}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorChartBackground} 
+                          onChange={(e) => setEditorChartBackground(e.target.value)}
+                          placeholder="transparent or #hex"
+                          style={{ flex: 1, padding: "8px", borderRadius: "4px", border: "1px solid var(--border-default)", background: "var(--bg-primary)", color: "var(--text-primary)", fontSize: "12px" }}
+                        />
+                        {editorChartBackground !== "transparent" && (
+                          <button 
+                            onClick={() => setEditorChartBackground("transparent")}
+                            style={{ padding: "8px 12px", fontSize: "11px", borderRadius: "4px", border: "1px solid var(--border-default)", background: "var(--bg-secondary)", color: "var(--text-primary)", cursor: "pointer" }}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Text Color</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorTextColor} 
+                          onChange={(e) => setEditorTextColor(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorTextColor} 
+                          onChange={(e) => setEditorTextColor(e.target.value)}
+                          placeholder="#hex"
+                          style={{ flex: 1, padding: "8px", borderRadius: "4px", border: "1px solid var(--border-default)", background: "var(--bg-primary)", color: "var(--text-primary)", fontSize: "12px" }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Axis Line Color</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorAxisLineColor} 
+                          onChange={(e) => setEditorAxisLineColor(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorAxisLineColor} 
+                          onChange={(e) => setEditorAxisLineColor(e.target.value)}
+                          placeholder="#hex"
+                          style={{ flex: 1, padding: "8px", borderRadius: "4px", border: "1px solid var(--border-default)", background: "var(--bg-primary)", color: "var(--text-primary)", fontSize: "12px" }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Grid Line Color</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorGridLineColor} 
+                          onChange={(e) => setEditorGridLineColor(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorGridLineColor} 
+                          onChange={(e) => setEditorGridLineColor(e.target.value)}
+                          placeholder="#hex"
+                          style={{ flex: 1, padding: "8px", borderRadius: "4px", border: "1px solid var(--border-default)", background: "var(--bg-primary)", color: "var(--text-primary)", fontSize: "12px" }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Legend Text Color</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorLegendTextColor} 
+                          onChange={(e) => setEditorLegendTextColor(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorLegendTextColor} 
+                          onChange={(e) => setEditorLegendTextColor(e.target.value)}
+                          placeholder="#hex"
+                          style={{ flex: 1, padding: "8px", borderRadius: "4px", border: "1px solid var(--border-default)", background: "var(--bg-primary)", color: "var(--text-primary)", fontSize: "12px" }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             )}
 
-            {editorError && <p style={{ color: "var(--accent-red)", marginTop: "12px" }}>{editorError}</p>}
+            {/* KPI/Gauge Specific Settings */}
+            {(editorChartType === "kpi" || editorChartType === "gauge") && (
+              <div style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "16px" }}>
+                <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--text-primary)" }}>Display Settings</h3>
+                
+                <div className="form-group">
+                  <label className="form-label">Number Format</label>
+                  <select className="form-select" value={editorFormat} onChange={(e) => setEditorFormat(e.target.value)}>
+                    <option value="number">Number (e.g., 1,234)</option>
+                    <option value="percent">Percentage (e.g., 12.5%)</option>
+                    <option value="currency">Currency (e.g., $1,234)</option>
+                  </select>
+                </div>
+
+                {editorChartType === "kpi" && (
+                  <div className="form-group">
+                    <label className="form-label">Primary Color</label>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                      {availableColors.map((c) => (
+                        <div
+                          key={c.value}
+                          onClick={() => setEditorColors([c.value])}
+                          style={{ width: "32px", height: "32px", borderRadius: "4px", backgroundColor: c.value, cursor: "pointer", border: editorColors[0] === c.value ? "3px solid var(--accent-primary)" : "2px solid rgba(255,255,255,0.1)", transition: "transform 0.2s" }}
+                          title={c.label}
+                          onMouseEnter={(e) => e.currentTarget.style.transform = "scale(1.1)"}
+                          onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                    <input type="checkbox" checked={editorShowTable} onChange={(e) => setEditorShowTable(e.target.checked)} />
+                    <span>Show data table</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Table Specific Settings */}
+            {editorChartType === "table" && (
+              <div style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "16px" }}>
+                <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--text-primary)" }}>Table Settings</h3>
+                
+                <div className="form-group">
+                  <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                    <input type="checkbox" checked={editorShowTable} onChange={(e) => setEditorShowTable(e.target.checked)} />
+                    <span>Show full data table</span>
+                  </label>
+                  <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "4px" }}>
+                    Table widgets always display data in tabular format
+                  </p>
+                </div>
+
+                <div className="form-group">
+                  <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                    <input type="checkbox" checked={editorTableStriped} onChange={(e) => setEditorTableStriped(e.target.checked)} />
+                    <span>Striped rows (alternating row colors)</span>
+                  </label>
+                </div>
+
+                <div style={{ marginTop: "16px" }}>
+                  <h4 style={{ fontSize: "12px", fontWeight: "600", marginBottom: "12px", color: "var(--text-secondary)" }}>Header Colors</h4>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Header Background</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorTableHeaderBg} 
+                          onChange={(e) => setEditorTableHeaderBg(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorTableHeaderBg} 
+                          onChange={(e) => setEditorTableHeaderBg(e.target.value)}
+                          className="form-input"
+                          style={{ flex: 1, fontSize: "12px" }}
+                          placeholder="#f3f4f6"
+                        />
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Header Text</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorTableHeaderText} 
+                          onChange={(e) => setEditorTableHeaderText(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorTableHeaderText} 
+                          onChange={(e) => setEditorTableHeaderText(e.target.value)}
+                          className="form-input"
+                          style={{ flex: 1, fontSize: "12px" }}
+                          placeholder="#1f2937"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: "16px" }}>
+                  <h4 style={{ fontSize: "12px", fontWeight: "600", marginBottom: "12px", color: "var(--text-secondary)" }}>Row Colors</h4>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Row Background</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorTableRowBg === "transparent" ? "#ffffff" : (editorTableRowBg.startsWith("#") ? editorTableRowBg : "#ffffff")} 
+                          onChange={(e) => {
+                            const newColor = e.target.value;
+                            setEditorTableRowBg(newColor);
+                          }}
+                          onClick={(e) => {
+                            // If transparent, set to white first so color picker opens
+                            if (editorTableRowBg === "transparent") {
+                              setEditorTableRowBg("#ffffff");
+                            }
+                          }}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorTableRowBg} 
+                          onChange={(e) => setEditorTableRowBg(e.target.value)}
+                          className="form-input"
+                          style={{ flex: 1, fontSize: "12px" }}
+                          placeholder="transparent or #hex"
+                        />
+                        {editorTableRowBg !== "transparent" && (
+                          <button
+                            type="button"
+                            onClick={() => setEditorTableRowBg("transparent")}
+                            style={{
+                              padding: "6px 12px",
+                              fontSize: "11px",
+                              background: "var(--bg-tertiary)",
+                              border: "1px solid var(--border-default)",
+                              borderRadius: "4px",
+                              color: "var(--text-secondary)",
+                              cursor: "pointer"
+                            }}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontSize: "12px" }}>Row Text</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input 
+                          type="color" 
+                          value={editorTableRowText} 
+                          onChange={(e) => setEditorTableRowText(e.target.value)}
+                          style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                        />
+                        <input 
+                          type="text" 
+                          value={editorTableRowText} 
+                          onChange={(e) => setEditorTableRowText(e.target.value)}
+                          className="form-input"
+                          style={{ flex: 1, fontSize: "12px" }}
+                          placeholder="#374151"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" style={{ fontSize: "12px" }}>Border Color</label>
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <input 
+                      type="color" 
+                      value={editorTableBorder} 
+                      onChange={(e) => setEditorTableBorder(e.target.value)}
+                      style={{ width: "50px", height: "36px", borderRadius: "4px", border: "1px solid var(--border-default)", cursor: "pointer" }}
+                    />
+                        <input 
+                          type="text" 
+                          value={editorTableBorder} 
+                          onChange={(e) => setEditorTableBorder(e.target.value)}
+                          className="form-input"
+                          style={{ flex: 1, fontSize: "12px" }}
+                          placeholder="#e5e7eb"
+                        />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Widget Metadata Visibility */}
+            <div style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "16px" }}>
+              <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--text-primary)" }}>Widget Header Visibility</h3>
+              <p style={{ fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "12px" }}>
+                Control which information is displayed in the widget header
+              </p>
+              
+              <div className="form-group">
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={editorShowTitle} onChange={(e) => setEditorShowTitle(e.target.checked)} />
+                  <span>Show widget title</span>
+                </label>
+              </div>
+
+              <div className="form-group">
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={editorShowDescription} onChange={(e) => setEditorShowDescription(e.target.checked)} />
+                  <span>Show widget description</span>
+                </label>
+              </div>
+
+              <div className="form-group">
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={editorShowChartType} onChange={(e) => setEditorShowChartType(e.target.checked)} />
+                  <span>Show chart type tag</span>
+                </label>
+              </div>
+
+              <div className="form-group">
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={editorShowDataSource} onChange={(e) => setEditorShowDataSource(e.target.checked)} />
+                  <span>Show data source ID</span>
+                </label>
+              </div>
             </div>
+
+            {editorError && (
+              <div style={{ padding: "12px", background: "rgba(239, 68, 68, 0.1)", borderRadius: "var(--radius-md)", border: "1px solid rgba(239, 68, 68, 0.3)" }}>
+                <p style={{ color: "var(--accent-red)", fontSize: "13px", margin: 0 }}>{editorError}</p>
+              </div>
+            )}
+          </div>
 
           <div className="drawer-footer">
             <button className="btn btn-secondary" onClick={closeEditor} disabled={editorSaving}>Cancel</button>
-            <button className="btn btn-success" onClick={saveEditor} disabled={editorSaving}>{editorSaving ? "Saving..." : "Save Changes"}</button>
+            <button className="btn btn-success" onClick={saveEditor} disabled={editorSaving}>
+              {editorSaving ? (
+                <>
+                  <svg viewBox="0 0 24 24" width="14" height="14" style={{ marginRight: "6px", animation: "embedSpin 0.8s linear infinite" }}>
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" opacity="0.25" />
+                    <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </button>
           </div>
       </div>
       )}

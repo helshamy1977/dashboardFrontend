@@ -151,7 +151,14 @@ export default function TeamSettingsPage() {
                 </td>
                 <td style={{ textAlign: "center" }}>
                   <span style={{ padding: "4px 8px", borderRadius: 4, fontSize: 11, background: u.is_tenant_owner ? "var(--accent-yellow)" : "var(--bg-tertiary)", color: u.is_tenant_owner ? "#000" : "var(--text-secondary)" }}>
-                    {u.is_tenant_owner ? "Owner" : (u.roles?.[0] || "Member")}
+                    {u.is_tenant_owner ? "Owner" : (() => {
+                      const role = u.roles?.[0];
+                      // Handle role as object {id, name} or string
+                      if (typeof role === "object" && role !== null) {
+                        return role.name || "Member";
+                      }
+                      return role || "Member";
+                    })()}
                   </span>
                 </td>
                 <td style={{ textAlign: "right" }}>

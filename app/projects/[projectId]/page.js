@@ -43,11 +43,13 @@ export default function ProjectDetailPage() {
       }
       if (dsRes.ok) {
         const data = await dsRes.json();
-        setDataSources(data.data_sources || data || []);
+        // Handle both response formats: {data_sources: [...]} or [...]
+        setDataSources(Array.isArray(data) ? data : (data.data_sources || []));
       }
       if (dashRes.ok) {
         const data = await dashRes.json();
-        setDashboards(data.dashboards || data || []);
+        // Handle both response formats: {dashboards: [...]} or [...]
+        setDashboards(Array.isArray(data) ? data : (data.dashboards || []));
       }
     } catch { }
     finally { setLoading(false); }
@@ -133,11 +135,11 @@ export default function ProjectDetailPage() {
               <div key={ds.id} className="card" style={{ padding: 16 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <div style={{ width: 40, height: 40, background: "var(--bg-tertiary)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <span style={{ fontSize: 12, fontWeight: 600 }}>{ds.type?.slice(0,2).toUpperCase()}</span>
+                    <span style={{ fontSize: 12, fontWeight: 600 }}>{(ds.engine || ds.type || "DS")?.slice(0,2).toUpperCase()}</span>
                   </div>
                   <div>
                     <div style={{ fontWeight: 500 }}>{ds.name}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>{ds.type}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>{ds.engine || ds.type || "Unknown"}</div>
                   </div>
                 </div>
               </div>
@@ -161,8 +163,8 @@ export default function ProjectDetailPage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
             {dashboards.slice(0, 4).map((dash) => (
               <Link key={dash.id} href={`/dashboards/${dash.id}`} className="card" style={{ padding: 16, textDecoration: "none", color: "inherit" }}>
-                <div style={{ fontWeight: 500, marginBottom: 4 }}>{dash.title || dash.name}</div>
-                <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>{dash.widget_count || 0} widgets</div>
+                <div style={{ fontWeight: 500, marginBottom: 4 }}>{dash.name || dash.title || "Untitled Dashboard"}</div>
+                <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>{dash.widget_count || 0} widget{dash.widget_count !== 1 ? 's' : ''}</div>
               </Link>
             ))}
           </div>

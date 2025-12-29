@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Layout, { Icons } from "../../components/Layout";
 import { useAuth } from "../../contexts/AuthContext";
+import { canCreateDashboard, canDeleteDashboard } from "../../utils/permissions";
 
 export default function DashboardsList() {
   const router = useRouter();
-  const { user, loading: authLoading, isAuthenticated } = useAuth();
+  const { user, loading: authLoading, isAuthenticated, authFetch } = useAuth();
   const [dashboards, setDashboards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -74,8 +75,7 @@ export default function DashboardsList() {
     }
   }
 
-  async function createDashboard(e) {
-    e.preventDefault();
+  async function createDashboard() {
     if (!newDashboardName.trim()) {
       setCreateError("Dashboard name is required");
       return;
@@ -84,10 +84,9 @@ export default function DashboardsList() {
     setCreating(true);
     setCreateError(null);
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/projects/1/dashboards", {
+      const res = await authFetch("http://127.0.0.1:8000/api/projects/1/dashboards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ name: newDashboardName.trim() }),
       });
       if (!res.ok) {
@@ -216,39 +215,50 @@ export default function DashboardsList() {
         </div>
       </div>
 
-      {/* Create New Dashboard */}
-      <div className="card" style={{ marginBottom: "24px" }}>
-        <div className="card-header">
-          <span className="card-title">Create New Dashboard</span>
+      {/* Search and Create */}
+      {canCreateDashboard(user) && (
+        <div style={{ display: "flex", gap: "12px", marginBottom: "24px", alignItems: "center" }}>
+          <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+            <input
+              type="text"
+              className="form-input"
+              value={newDashboardName}
+              onChange={(e) => {
+                setNewDashboardName(e.target.value);
+                setCreateError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && newDashboardName.trim()) {
+                  e.preventDefault();
+                  createDashboard();
+                }
+              }}
+              placeholder="Search dashboards or type name to create..."
+              style={{ width: "100%" }}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={createDashboard}
+            disabled={creating || !newDashboardName.trim()}
+          >
+            {Icons.plus}
+            {creating ? "Creating..." : "Create Dashboard"}
+          </button>
         </div>
-        <div className="card-body">
-          <form onSubmit={createDashboard} style={{ display: "flex", gap: "12px", alignItems: "flex-start", flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-              <input
-                type="text"
-                className="form-input"
-                value={newDashboardName}
-                onChange={(e) => setNewDashboardName(e.target.value)}
-                placeholder="Dashboard name (e.g., Sales Analytics, User Metrics)"
-                disabled={creating}
-              />
-            </div>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={creating || !newDashboardName.trim()}
-            >
-              {Icons.plus}
-              {creating ? "Creating..." : "Create"}
-            </button>
-          </form>
-          {createError && (
-            <p style={{ marginTop: "12px", color: "var(--accent-red)", fontSize: "13px" }}>
-              {createError}
-            </p>
-          )}
+      )}
+      {createError && (
+        <div style={{ 
+          padding: 12, 
+          background: "var(--bg-danger)", 
+          color: "var(--text-danger)", 
+          borderRadius: 8, 
+          marginBottom: 16 
+        }}>
+          {createError}
         </div>
-      </div>
+      )}
 
       {/* Dashboards List */}
       {(loading || authLoading) && (
@@ -394,7 +404,7 @@ export default function DashboardsList() {
                           Permissions
                         </button>
                       )}
-                      {canManage && (
+                      {canDeleteDashboard(user) && canManage && (
                         <button
                           className="btn btn-ghost btn-sm"
                           onClick={(e) => openDeleteModal(dashboard, e)}

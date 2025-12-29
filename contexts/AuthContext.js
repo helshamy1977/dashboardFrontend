@@ -60,15 +60,29 @@ export function AuthProvider({ children }) {
         const data = await res.json();
         
         if (data.user) {
-          setUser({
+          console.log("[AuthContext] User data received:", data.user);
+          console.log("[AuthContext] User permissions:", data.user.permissions);
+          console.log("[AuthContext] User roles:", data.user?.roles || data.user?.roles);
+          
+          // Ensure permissions is always an array
+          const permissions = Array.isArray(data.user.permissions) 
+            ? data.user.permissions 
+            : (data.user.permissions ? [data.user.permissions] : []);
+          
+          const userObj = {
             id: data.user.id,
             email: data.user.email,
             name: data.user.name,
-            isTenantOwner: data.user.is_tenant_owner,
+            isTenantOwner: data.user.is_tenant_owner || data.user.isTenantOwner,
             roles: data.user.roles || [],
+            permissions: permissions,  // Always an array
             mustChangePassword: data.user.must_change_password,
             onboardingComplete: data.user.onboarding_completed || data.user.onboarding_complete,
-          });
+          };
+          
+          console.log("[AuthContext] Setting user object:", userObj);
+          console.log("[AuthContext] User permissions array (final):", userObj.permissions);
+          setUser(userObj);
           
           if (data.tenant) {
             setTenant({
@@ -117,16 +131,28 @@ export function AuthProvider({ children }) {
         body: JSON.stringify({ email, password }),
       });
 
+      // Check if response is JSON before parsing
+      const contentType = res.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        const text = await res.text();
+        throw new Error(`Server error: ${res.status} ${res.statusText}. ${text.substring(0, 200)}`);
+      }
+
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Login failed");
+        throw new Error(data.error || `Login failed: ${res.status} ${res.statusText}`);
       }
       
       // Store token if provided
       if (data.token) {
         localStorage.setItem("authToken", data.token);
       }
+
+      // Ensure permissions is always an array
+      const permissions = Array.isArray(data.user.permissions) 
+        ? data.user.permissions 
+        : (data.user.permissions ? [data.user.permissions] : []);
 
       // Set user data
       setUser({
@@ -135,6 +161,7 @@ export function AuthProvider({ children }) {
         name: data.user.name,
         isTenantOwner: data.user.is_tenant_owner,
         roles: data.user.roles || [],
+        permissions: permissions,  // Always an array
         mustChangePassword: data.user.must_change_password,
         onboardingComplete: data.user.onboarding_completed || data.user.onboarding_complete,
       });

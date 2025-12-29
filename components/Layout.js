@@ -5,6 +5,15 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import AIPanel, { AIFloatingButton } from "./ai/AIPanel";
 import { useAuth } from "../contexts/AuthContext";
+import ToastContainer from "./Toast";
+import {
+  canViewQueries,
+  canViewDataSources,
+  canViewDashboards,
+  canAccessAdmin,
+  Permissions,
+  hasPermission,
+} from "../utils/permissions";
 
 // Icon component wrapper for consistent sizing
 function Icon({ children, size = 16 }) {
@@ -199,7 +208,7 @@ export default function Layout({ children, activeSection = "dashboards", selecte
   const pathname = usePathname();
   
   // Get auth context
-  const { user, tenant, projects, currentProject, switchProject, logout, isAuthenticated } = useAuth();
+  const { user, tenant, projects, currentProject, switchProject, logout, isAuthenticated, isAdmin } = useAuth();
 
   // Load theme from localStorage
   useEffect(() => {
@@ -282,6 +291,8 @@ export default function Layout({ children, activeSection = "dashboards", selecte
     : pathname === "/settings" ? "settings"
     : pathname === "/settings/team" ? "team"
     : pathname === "/settings/roles" ? "roles"
+    : pathname === "/admin/users" ? "admin-users"
+    : pathname === "/admin/roles" ? "admin-roles"
     : pathname === "/admin/audit-log" ? "audit-log"
     : pathname === "/admin/api-keys" ? "api-keys"
     : pathname === "/admin/ai-settings" ? "ai-settings"
@@ -289,49 +300,89 @@ export default function Layout({ children, activeSection = "dashboards", selecte
 
   const projectId = currentProject?.id;
   
-  const navItems = [
-    {
+  // Build nav items based on permissions
+  const navItems = [];
+  
+  // Projects - always visible if authenticated
+  if (isAuthenticated) {
+    navItems.push({
       section: "Projects",
       items: [
         { id: "projects", label: "Projects", icon: Icons.folder, path: "/projects" },
       ],
-    },
-    {
+    });
+  }
+  
+  // Analytics section - only show if user can view at least one
+  const analyticsItems = [];
+  if (canViewDashboards(user)) {
+    analyticsItems.push({ id: "dashboards", label: "Dashboards", icon: Icons.dashboard, path: projectId ? `/projects/${projectId}/dashboards` : "/dashboards" });
+  }
+  if (canViewQueries(user)) {
+    analyticsItems.push({ id: "query-builder", label: "Query Builder", icon: Icons.queryBuilder, path: projectId ? `/projects/${projectId}/query` : "/" });
+    analyticsItems.push({ id: "saved-queries", label: "Saved Queries", icon: Icons.savedQueries, path: "/saved-queries" });
+  }
+  if (analyticsItems.length > 0) {
+    navItems.push({
       section: "Analytics",
-      items: [
-        { id: "dashboards", label: "Dashboards", icon: Icons.dashboard, path: projectId ? `/projects/${projectId}/dashboards` : "/dashboards" },
-        { id: "query-builder", label: "Query Builder", icon: Icons.queryBuilder, path: projectId ? `/projects/${projectId}/query` : "/" },
-        { id: "saved-queries", label: "Saved Queries", icon: Icons.savedQueries, path: "/saved-queries" },
-      ],
-    },
-    {
+      items: analyticsItems,
+    });
+  }
+  
+  // Configuration section
+  const configItems = [];
+  if (canViewDataSources(user)) {
+    configItems.push({ id: "data-sources", label: "Data Sources", icon: Icons.dataSources, path: projectId ? `/projects/${projectId}/data-sources` : "/data-sources" });
+  }
+  if (isAuthenticated) {
+    configItems.push({ id: "settings", label: "Settings", icon: Icons.settings, path: "/settings" });
+  }
+  if (configItems.length > 0) {
+    navItems.push({
       section: "Configuration",
-      items: [
-        { id: "data-sources", label: "Data Sources", icon: Icons.dataSources, path: projectId ? `/projects/${projectId}/data-sources` : "/data-sources" },
-        { id: "settings", label: "Settings", icon: Icons.settings, path: "/settings" },
-      ],
-    },
-    {
+      items: configItems,
+    });
+  }
+  
+  // Team section - only show if user has admin permissions
+  if (canAccessAdmin(user) || isAdmin()) {
+    navItems.push({
       section: "Team",
       items: [
         { id: "team", label: "Team Members", icon: Icons.users, path: "/settings/team" },
-        { id: "roles", label: "Roles", icon: Icons.shield, path: "/settings/roles" },
       ],
-    },
-    {
+    });
+  }
+  
+  // Admin-only section
+  if (isAdmin() || canAccessAdmin(user)) {
+    navItems.push({
+      section: "Administration",
+      items: [
+        ...(hasPermission(user, Permissions.ADMIN_USERS) || isAdmin() ? [{ id: "admin-users", label: "Users", icon: Icons.users, path: "/admin/users" }] : []),
+        ...(hasPermission(user, Permissions.ADMIN_ROLES) || isAdmin() ? [{ id: "admin-roles", label: "Role Management", icon: Icons.shield, path: "/admin/roles" }] : []),
+      ],
+    });
+    
+    // Security section - only show if user has admin access
+    navItems.push({
       section: "Security",
       items: [
         { id: "api-keys", label: "API Keys", icon: Icons.key, path: "/admin/api-keys" },
         { id: "audit-log", label: "Audit Log", icon: Icons.history, path: "/admin/audit-log" },
       ],
-    },
-    {
+    });
+    
+    // AI section
+    navItems.push({
       section: "AI",
       items: [
         { id: "ai-settings", label: "AI Settings", icon: Icons.sparkle, path: "/admin/ai-settings" },
       ],
-    },
-  ];
+    });
+  }
+  
+  console.log("[Layout] Final navItems:", navItems);
 
   return (
     <div className="dashboard-layout">
@@ -539,6 +590,9 @@ export default function Layout({ children, activeSection = "dashboards", selecte
         selectedWidgetId={selectedWidgetId}
         dataSources={dataSources.length > 0 ? dataSources : loadedDataSources}
       />
+      
+      {/* Toast Notifications */}
+      <ToastContainer />
     </div>
   );
 }

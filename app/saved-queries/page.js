@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Layout, { Icons } from "../../components/Layout";
+import { showToast } from "../../components/Toast";
+import { useAuth } from "../../contexts/AuthContext";
+import { canCreateQuery, canEditQuery, canDeleteQuery } from "../../utils/permissions";
 
 export default function SavedQueriesPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [queries, setQueries] = useState([]);
   const [dataSources, setDataSources] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,7 +50,8 @@ export default function SavedQueriesPage() {
         throw new Error(`Error ${res.status}: ${text}`);
       }
       const data = await res.json();
-      setQueries(data);
+      // Backend returns { "queries": [...] } but frontend expects array
+      setQueries(data.queries || data || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -102,7 +107,7 @@ export default function SavedQueriesPage() {
     try {
       const payload = {
         name: formData.name,
-        data_source_id: Number(formData.data_source_id),
+        data_source_id: formData.data_source_id, // Keep as UUID string, don't convert to Number
         sql: formData.sql,
       };
 
@@ -110,13 +115,21 @@ export default function SavedQueriesPage() {
       if (editingQuery) {
         res = await fetch(`http://127.0.0.1:8000/api/queries/${editingQuery.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: { 
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+          },
+          credentials: "include",
           body: JSON.stringify(payload),
         });
       } else {
         res = await fetch("http://127.0.0.1:8000/api/queries", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { 
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+          },
+          credentials: "include",
           body: JSON.stringify(payload),
         });
       }
@@ -127,6 +140,7 @@ export default function SavedQueriesPage() {
       }
 
       closeModal();
+      showToast(editingQuery ? "Query updated successfully!" : "Query created successfully!", "success");
       loadQueries();
     } catch (err) {
       setSaveError(err.message);
@@ -200,6 +214,10 @@ export default function SavedQueriesPage() {
     try {
       const res = await fetch(`http://127.0.0.1:8000/api/queries/${deletingQuery.id}`, {
         method: "DELETE",
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("access_token") || ""}`,
+        },
+        credentials: "include",
       });
 
       if (!res.ok) {
@@ -209,6 +227,7 @@ export default function SavedQueriesPage() {
 
       setDeleteConfirmOpen(false);
       setDeletingQuery(null);
+      showToast("Query deleted successfully!", "success");
       loadQueries();
     } catch (err) {
       alert("Error deleting query: " + err.message);
@@ -218,7 +237,9 @@ export default function SavedQueriesPage() {
   }
 
   function getDataSourceName(dsId) {
-    const ds = dataSources.find((d) => d.id === dsId);
+    // Handle both UUID strings and integers
+    if (!dsId) return "Unknown";
+    const ds = dataSources.find((d) => String(d.id) === String(dsId));
     return ds ? ds.name : `DS #${dsId}`;
   }
 
@@ -230,10 +251,12 @@ export default function SavedQueriesPage() {
             <h1 className="page-title">Saved Queries</h1>
             <p className="page-subtitle">Manage and organize your saved SQL queries</p>
           </div>
-          <button className="btn btn-primary" onClick={openCreateModal}>
-            {Icons.plus}
-            New Query
-          </button>
+          {canCreateQuery(user) && (
+            <button className="btn btn-primary" onClick={openCreateModal}>
+              {Icons.plus}
+              New Query
+            </button>
+          )}
         </div>
       </div>
 
@@ -311,12 +334,16 @@ export default function SavedQueriesPage() {
                         >
                           {runningId === query.id ? "Running..." : "Run"}
                         </button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => openEditModal(query)}>
-                          Edit
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => openDeleteConfirm(query)}>
-                          Delete
-                        </button>
+                        {canEditQuery(user) && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => openEditModal(query)}>
+                            Edit
+                          </button>
+                        )}
+                        {canDeleteQuery(user) && (
+                          <button className="btn btn-danger btn-sm" onClick={() => openDeleteConfirm(query)}>
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

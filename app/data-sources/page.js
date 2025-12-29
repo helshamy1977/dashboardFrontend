@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Layout, { StatusBadge, Icons } from "../../components/Layout";
+import { useAuth } from "../../contexts/AuthContext";
+import { canCreateDataSource, canEditDataSource, canDeleteDataSource } from "../../utils/permissions";
 
 export default function DataSourcesPage() {
+  const { user } = useAuth();
   const [dataSources, setDataSources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -599,10 +602,12 @@ export default function DataSourcesPage() {
               </svg>
               Discover Trino Catalogs
             </button>
-            <button className="btn btn-primary" onClick={openCreateModal}>
-              {Icons.plus}
-              Add Data Source
-            </button>
+            {canCreateDataSource(user) && (
+              <button className="btn btn-primary" onClick={openCreateModal}>
+                {Icons.plus}
+                Add Data Source
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -749,9 +754,11 @@ export default function DataSourcesPage() {
                 </div>
                 <div className="card-footer">
                   <div className="action-group">
-                    <button className="btn btn-ghost btn-sm" onClick={() => openEditModal(ds)}>
-                      Configure
-                    </button>
+                    {canEditDataSource(user) && (
+                      <button className="btn btn-ghost btn-sm" onClick={() => openEditModal(ds)}>
+                        Configure
+                      </button>
+                    )}
                     <button
                       className="btn btn-ghost btn-sm"
                       onClick={() => testConnection(ds.id, false)}
@@ -768,9 +775,11 @@ export default function DataSourcesPage() {
                     >
                       Permissions
                     </button>
-                    <button className="btn btn-danger btn-sm" onClick={() => openDeleteConfirm(ds)}>
-                      Delete
-                    </button>
+                    {canDeleteDataSource(user) && (
+                      <button className="btn btn-danger btn-sm" onClick={() => openDeleteConfirm(ds)}>
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
